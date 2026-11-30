@@ -5,6 +5,7 @@ import api, { userApi } from '../../services/api';
 import { useUserAuth } from '../../context/UserAuthContext';
 import { FriggoWordmark } from '../../components/app/AppLayout';
 import { usePushNotifications } from '../../hooks/usePushNotifications';
+import { ensureLocalNotifPermission, checkFavoritePromos, isNative } from '../../services/localNotifs';
 
 interface Fridge {
   id: string;
@@ -45,7 +46,12 @@ export function OnboardingPage() {
   async function handleNotifs(enable: boolean) {
     if (enable) {
       try {
-        if (pushStatus !== 'unsupported' && pushStatus !== 'denied') {
+        // App native : notifications LOCALES (promos du frigo favori).
+        // Web / PWA : Web Push classique.
+        if (isNative()) {
+          const granted = await ensureLocalNotifPermission();
+          if (granted) void checkFavoritePromos(subscriber?.favoriId ?? null);
+        } else if (pushStatus !== 'unsupported' && pushStatus !== 'denied') {
           await subscribePush();
         }
         await userApi.patch('/public/user/me', { consentEmail: true });

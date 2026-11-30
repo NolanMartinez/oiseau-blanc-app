@@ -30,6 +30,11 @@ interface PromoSuggestion {
   urgency: 'haute' | 'moyenne';
 }
 
+interface FridgeOption {
+  id: string;
+  name: string;
+}
+
 interface StockAdvice {
   stockId: string;
   frigoId: string;
@@ -233,6 +238,8 @@ export function Recommandations() {
   const [loading, setLoading] = useState(true);
   const [ignored, setIgnored] = useState<Set<string>>(new Set());
   const [adjust, setAdjust] = useState<AdjustModalState | null>(null);
+  const [fridges, setFridges] = useState<FridgeOption[]>([]);
+  const [frigoId, setFrigoId] = useState('');
 
   async function fetchRecommendations() {
     setLoading(true);
@@ -246,6 +253,11 @@ export function Recommandations() {
   }
 
   useEffect(() => { fetchRecommendations(); }, []);
+
+  // Liste des machines (frigos) pour le filtre par site.
+  useEffect(() => {
+    api.get('/admin/frigos').then((res) => setFridges(res.data.fridges ?? [])).catch(() => {});
+  }, []);
 
   function handleIgnore(stockId: string) {
     setIgnored((prev) => new Set(prev).add(stockId));
@@ -261,10 +273,28 @@ export function Recommandations() {
     });
   }
 
-  const visiblePromos = promos.filter((p) => !ignored.has(p.stockId));
+  const visiblePromos = promos.filter(
+    (p) => !ignored.has(p.stockId) && (!frigoId || p.frigoId === frigoId),
+  );
+  const visibleAdvice = advice.filter((a) => !frigoId || a.frigoId === frigoId);
 
   return (
     <AdminLayout title="Recommandations">
+      {/* Filtre par site (machine) — même logique que la page Comptabilité. */}
+      <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6 max-w-3xl">
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Machine</p>
+        <select
+          value={frigoId}
+          onChange={(e) => setFrigoId(e.target.value)}
+          className="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          <option value="">Toutes les machines</option>
+          {fridges.map((f) => (
+            <option key={f.id} value={f.id}>{f.name}</option>
+          ))}
+        </select>
+      </div>
+
       {loading ? (
         <div className="text-sm text-gray-400 text-center py-12">Chargement…</div>
       ) : (
@@ -306,13 +336,13 @@ export function Recommandations() {
               <Lightbulb size={16} className="text-gray-500" />
               <h3 className="text-sm font-semibold text-gray-700">Conseils de stock</h3>
             </div>
-            {advice.length === 0 ? (
+            {visibleAdvice.length === 0 ? (
               <p className="text-sm text-gray-400 bg-white border border-gray-200 rounded-xl p-6 text-center">
                 Aucun ajustement de stock conseillé pour le moment.
               </p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {advice.map((a) => (
+                {visibleAdvice.map((a) => (
                   <AdviceCard key={a.stockId} advice={a} onAdjust={handleAdjust} />
                 ))}
               </div>

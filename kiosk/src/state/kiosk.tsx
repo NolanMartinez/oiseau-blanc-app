@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { getRepo, SETTING_KEYS, type DishCache, type Dispenser, type Locker, type Repo, type Settings } from "../db";
-import { syncMenu, syncCatalog, pushMenu, pullCommands, resyncSales, pushStatus, type MenuSnapshotDish } from "../sync";
+import { syncMenu, syncCatalog, pushMenu, pullCommands, resyncSales, pushStatus, pushLockers, type MenuSnapshotDish } from "../sync";
 import { hardware, type HwMode } from "../hardware";
 import { sortCategories, byCategoryThenName } from "../utils/categories";
 
@@ -179,6 +179,13 @@ export function KioskProvider({ children }: { children: ReactNode }) {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
+  // Réf vers les casiers courants + signature du dernier envoi : on ne repousse
+  // la carte des casiers que si elle a CHANGÉ (économie de débit).
+  const lockersRef = useRef<Locker[]>(lockers);
+  lockersRef.current = lockers;
+  const lastLockersSigRef = useRef<string>("");
+  const lastLockersPushAtRef = useRef<number>(0);
+
   // Ouverture/fermeture à distance : interroge le serveur toutes les 10 s et
   // exécute en local les commandes empilées par le site admin. Sert aussi de
   // « heartbeat » (garde le frigo en ligne). 10 s = bon compromis réactivité /
@@ -194,6 +201,22 @@ export function KioskProvider({ children }: { children: ReactNode }) {
         const backendUrl = s[SETTING_KEYS.backendUrl] ?? "";
         const frigoId = s[SETTING_KEYS.frigoId] ?? "";
         if (!backendUrl || !frigoId) return;
+        // Carte des casiers REMPLIS → l'admin peut lister/ouvrir à distance.
+        // Poussée uniquement quand elle change (restock, vente), via signature.
+        const filled = lockersRef.current
+          .filter((l) => l.dishId)
+          .map((l) => ({ board: l.board, boxNumber: l.boxNumber, dishId: l.dishId as string, state: l.state }));
+        const sig = filled.map((l) => `${l.board}${l.boxNumber}:${l.dishId}:${l.state}`).join("|");
+        // Pousse si la carte a changé, OU au moins toutes les 5 min (rafraîchit le
+        // snapshot serveur qui expire sans nouvelle — sinon un frigo stable finirait
+        // par ne plus afficher ses casiers dans l'admin).
+        const now = Date.now();
+        if (sig !== lastLockersSigRef.current || now - lastLockersPushAtRef.current > 5 * 60000) {
+          lastLockersSigRef.current = sig;
+          lastLockersPushAtRef.current = now;
+          void pushLockers(backendUrl, frigoId, filled);
+        }
+
         const cmds = await pullCommands(backendUrl, frigoId);
         for (const c of cmds) {
           try {

@@ -56,7 +56,12 @@ export async function getRecommendations(): Promise<{
   stockAdvice: StockAdvice[];
 }> {
   const now = new Date();
-  const fridgeName = (id: string) => getFridgeMeta(id)?.name ?? id;
+  // Nom lisible du frigo : d'abord les frigos réels (table `frigos`), puis le mock
+  // Bicom (f1/f2/f3), et en dernier recours l'id brut. Évite d'afficher un UUID
+  // sous le titre du plat quand le frigo n'est pas dans le mock.
+  const fridges = await prisma.fridge.findMany({ select: { id: true, name: true } });
+  const nameById = new Map(fridges.map((f) => [f.id, f.name]));
+  const fridgeName = (id: string) => nameById.get(id) ?? getFridgeMeta(id)?.name ?? id;
 
   const stocks = await prisma.fridgeStock.findMany({
     include: {

@@ -4,6 +4,7 @@ import {
   getFridge,
   syncFridgeStock,
   syncFridgeMenu,
+  syncFridgeLockers,
   recordSale,
   recordFridgeStatus,
   flushFridgeNotifications,
@@ -20,6 +21,8 @@ router.get('/frigos/:id', getFridge);
 router.post('/frigos/:id/stock', syncFridgeStock);
 // La borne pousse sa carte complète (plats + prix + DLC + stock + images).
 router.post('/frigos/:id/menu', syncFridgeMenu);
+// La borne pousse la carte des casiers remplis (casier → plat) pour l'ouverture à distance.
+router.post('/frigos/:id/lockers', syncFridgeLockers);
 // La borne remonte une vente.
 router.post('/frigos/:id/sales', recordSale);
 // La borne remonte l'état de son TPE (visible à distance dans l'admin).

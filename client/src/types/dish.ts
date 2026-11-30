@@ -28,7 +28,18 @@ export interface Fridge {
   tpeOk?: boolean | null;
   tpeDetail?: string | null;
   tpeAt?: string | null;
+  // Casiers remplis remontés par la borne (admin uniquement) : casier → plat.
+  lockers?: FridgeLocker[];
   dishes: FridgeDish[];
+}
+
+// Casier physique rempli (remonté par la borne) — pour l'ouverture à distance.
+export interface FridgeLocker {
+  board: string;
+  boxNumber: number;
+  dishId: string;
+  dishName: string;
+  state: string; // idle | open | error
 }
 
 // Plat du catalogue (endpoint /admin/dishes)

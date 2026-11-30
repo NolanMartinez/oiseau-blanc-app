@@ -1,3 +1,9 @@
+// Permet à Gradle de télécharger automatiquement le JDK (Java 21) exigé par les
+// toolchains des plugins Capacitor 8, si aucun JDK 21 n'est présent sur la machine.
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.8.0'
+}
+
 include ':app'
 include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')

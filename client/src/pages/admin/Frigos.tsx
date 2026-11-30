@@ -3,7 +3,7 @@ import { Refrigerator, Wifi, WifiOff, ChevronDown, ChevronUp, Plus, Pencil, Tras
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { StockModal } from '../../components/admin/StockModal';
 import api from '../../services/api';
-import type { Fridge, FridgeDish } from '../../types/dish';
+import type { Fridge, FridgeDish, FridgeLocker } from '../../types/dish';
 
 function formatSync(iso: string) {
   const diff = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -122,6 +122,70 @@ function RemoteLockerControl({ fridgeId }: { fridgeId: string }) {
         {msg && <span className="text-xs text-gray-500">{msg}</span>}
       </div>
       <p className="text-[11px] text-gray-400 mt-1">La borne exécute la commande sous quelques secondes (si en ligne).</p>
+    </div>
+  );
+}
+
+// Liste des casiers REMPLIS (remontés par la borne), chacun ouvrable à distance.
+// Plus pratique en dépannage : on voit le plat et on ouvre d'un clic, sans saisir
+// de numéro. Masquée si la borne n'a encore rien remonté (hors ligne / ancienne version).
+function LockerList({ fridge }: { fridge: Fridge }) {
+  const lockers = fridge.lockers ?? [];
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+
+  async function open(l: FridgeLocker) {
+    const key = `${l.board}-${l.boxNumber}`;
+    setBusyKey(key);
+    setMsg('');
+    try {
+      await api.post(`/admin/frigos/${fridge.id}/commands`, {
+        board: l.board,
+        boxNumber: l.boxNumber,
+        action: 'open',
+      });
+      setMsg(`Ouverture du casier ${l.boxNumber} envoyée.`);
+    } catch {
+      setMsg("Échec de l'envoi de la commande.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  if (lockers.length === 0) return null;
+
+  return (
+    <div className="p-4 border-t border-gray-100">
+      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+        Casiers remplis ({lockers.length})
+      </p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {lockers.map((l) => {
+          const key = `${l.board}-${l.boxNumber}`;
+          return (
+            <div
+              key={key}
+              className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-gray-700">
+                  Casier {l.boxNumber}
+                  <span className="ml-1 text-xs font-normal text-gray-400">({l.board})</span>
+                </p>
+                <p className="text-xs text-gray-500 truncate">{l.dishName}</p>
+              </div>
+              <button
+                onClick={() => open(l)}
+                disabled={busyKey === key}
+                className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 flex-shrink-0"
+              >
+                <DoorOpen size={14} /> Ouvrir
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {msg && <p className="text-xs text-gray-500 mt-2">{msg}</p>}
     </div>
   );
 }
@@ -398,6 +462,7 @@ function FridgeCard({
               </table>
             </div>
           )}
+          <LockerList fridge={fridge} />
           <RemoteLockerControl fridgeId={fridge.id} />
         </div>
       )}

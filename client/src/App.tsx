@@ -4,6 +4,7 @@ import { UserAuthProvider } from './context/UserAuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { PrivateRoute } from './components/PrivateRoute';
 import { UserPrivateRoute } from './components/UserPrivateRoute';
+import { PromoNotifier } from './components/app/PromoNotifier';
 
 // Livreur
 import { LivreurHomePage } from './pages/livreur/LivreurHomePage';
@@ -53,6 +54,8 @@ function App() {
     <AuthProvider>
       <UserAuthProvider>
       <BrowserRouter>
+        {/* Notifications locales des promos du frigo favori (app native). */}
+        <PromoNotifier />
         <Routes>
           {/* ── App utilisateur ────────────────────────────────────── */}
           <Route path="/app/login" element={<LoginPage />} />

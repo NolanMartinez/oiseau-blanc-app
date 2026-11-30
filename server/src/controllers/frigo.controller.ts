@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../utils/prisma';
 import { getFridgeMeta } from '../services/fridges';
 import { markSeen, markTpe, getStatus } from '../services/fridgeStatus';
+import { setLockers, getLockers } from '../services/fridgeLockers';
 import { enqueueCommand, drainCommands } from '../services/remoteCommands';
 import { scheduleNewDishNotification, flushNewDishNotifications } from '../services/newDishNotifier';
 import { creditPurchaseByCode } from '../services/loyalty.service';
@@ -106,6 +107,21 @@ interface FridgeRow {
   teamviewerPassword: string | null;
 }
 
+// Carte des casiers REMPLIS remontée par la borne, enrichie du nom du plat
+// (résolu depuis le stock déjà chargé). Triée board puis n° de casier.
+function buildLockers(frigoId: string, dishes: ReturnType<typeof toDishEntry>[]) {
+  const nameById = new Map(dishes.map((d) => [d.id, d.name]));
+  return getLockers(frigoId)
+    .map((l) => ({
+      board: l.board,
+      boxNumber: l.boxNumber,
+      dishId: l.dishId,
+      dishName: nameById.get(l.dishId) ?? l.dishId,
+      state: l.state,
+    }))
+    .sort((a, b) => a.board.localeCompare(b.board) || a.boxNumber - b.boxNumber);
+}
+
 // includePrivate = true uniquement pour l'admin (identifiants TeamViewer sensibles).
 function buildFridge(f: FridgeRow, dishes: ReturnType<typeof toDishEntry>[], includePrivate = false) {
   const st = getStatus(f.id);
@@ -121,6 +137,7 @@ function buildFridge(f: FridgeRow, dishes: ReturnType<typeof toDishEntry>[], inc
           tpeOk: st.tpeOk,
           tpeDetail: st.tpeDetail,
           tpeAt: st.tpeAt,
+          lockers: buildLockers(f.id, dishes),
         }
       : {}),
     online: st.online,
@@ -261,6 +278,50 @@ export async function syncFridgeStock(req: Request, res: Response): Promise<void
 
   markSeen(fid); // la borne s'est manifestée → frigo « en ligne »
   res.json({ ok: true, updated: toApply.length });
+}
+
+// ── Remontée de la carte des casiers (borne → serveur) ──────────────────────
+// La borne connaît la correspondance casier → plat (board + n°). Elle la pousse
+// ici pour que l'admin puisse lister les casiers remplis et les ouvrir à distance.
+const lockersSyncSchema = z.object({
+  lockers: z.array(
+    z.object({
+      board: z.string().min(1).max(1),
+      boxNumber: z.number().int().min(1).max(64),
+      dishId: z.string().min(1),
+      state: z.string().max(20).optional(),
+    }),
+  ),
+});
+
+// POST /api/v1/public/frigos/:id/lockers
+export async function syncFridgeLockers(req: Request, res: Response): Promise<void> {
+  const meta = await getFridgeMeta(req.params['id'] as string);
+  if (!meta) {
+    res.status(404).json({ error: 'Frigo introuvable' });
+    return;
+  }
+  const expectedKey = process.env['KIOSK_API_KEY'];
+  if (expectedKey && req.header('x-kiosk-key') !== expectedKey) {
+    res.status(401).json({ error: 'Clé borne invalide' });
+    return;
+  }
+  const parsed = lockersSyncSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  setLockers(
+    meta.id,
+    parsed.data.lockers.map((l) => ({
+      board: l.board,
+      boxNumber: l.boxNumber,
+      dishId: l.dishId,
+      state: l.state ?? 'idle',
+    })),
+  );
+  markSeen(meta.id);
+  res.json({ ok: true, count: parsed.data.lockers.length });
 }
 
 // ── Remontée de la carte complète (borne → serveur) ─────────────────────────

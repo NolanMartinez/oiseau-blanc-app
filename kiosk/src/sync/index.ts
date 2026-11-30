@@ -227,6 +227,37 @@ export async function pushStatus(
   }
 }
 
+export interface LockerPush {
+  board: string;
+  boxNumber: number;
+  dishId: string;
+  state: string;
+}
+
+/**
+ * Remonte la carte des casiers REMPLIS (board + n° → plat) au serveur → l'admin
+ * peut lister les casiers et les ouvrir à distance. Best-effort (silencieux hors ligne).
+ */
+export async function pushLockers(
+  backendUrl: string,
+  frigoId: string,
+  lockers: LockerPush[],
+  apiKey?: string,
+): Promise<boolean> {
+  if (!backendUrl || !frigoId) return false;
+  const base = backendUrl.replace(/\/$/, "");
+  try {
+    const res = await kioskFetch(`${base}/api/v1/public/frigos/${frigoId}/lockers`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(apiKey ? { "x-kiosk-key": apiKey } : {}) },
+      body: JSON.stringify({ lockers }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Remonte une vente vers le serveur (pour le suivi des ventes sur l'app web).
  * Best-effort (silencieux hors ligne).

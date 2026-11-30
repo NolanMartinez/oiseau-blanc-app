@@ -113,7 +113,9 @@ export function Reviews() {
         ) : data?.reviews.length === 0 ? (
           <div className="p-8 text-center text-sm text-gray-400">Aucun avis pour l'instant.</div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Grand écran : tableau (commentaire affiché en entier, retour à la ligne) */}
+          <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
@@ -128,26 +130,26 @@ export function Reviews() {
             <tbody className="divide-y divide-gray-100">
               {data?.reviews.map((r) => (
                 <tr key={r.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-4 py-3 font-medium text-gray-800">
+                  <td className="px-4 py-3 font-medium text-gray-800 align-top">
                     {r.dishName ?? r.dishId}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-3 align-top">
                     <Stars rating={r.rating} />
                   </td>
-                  <td className="px-4 py-3 text-gray-600 max-w-xs">
+                  <td className="px-4 py-3 text-gray-600 max-w-sm align-top">
                     {r.comment ? (
-                      <span className="line-clamp-2">{r.comment}</span>
+                      <span className="whitespace-pre-wrap break-words">{r.comment}</span>
                     ) : (
                       <span className="text-gray-300 italic">—</span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-gray-500">
+                  <td className="px-4 py-3 text-gray-500 align-top break-words">
                     {r.subscriber.email ?? r.subscriber.phone}
                   </td>
-                  <td className="px-4 py-3 text-gray-500">
+                  <td className="px-4 py-3 text-gray-500 align-top whitespace-nowrap">
                     {new Date(r.createdAt).toLocaleDateString('fr-FR')}
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right align-top">
                     <button
                       onClick={() => handleDelete(r.id)}
                       className="text-gray-400 hover:text-red-500 transition-colors"
@@ -160,6 +162,37 @@ export function Reviews() {
             </tbody>
           </table>
           </div>
+
+          {/* Mobile : cartes empilées — le commentaire s'affiche en entier */}
+          <div className="sm:hidden divide-y divide-gray-100">
+            {data?.reviews.map((r) => (
+              <div key={r.id} className="p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-800 break-words">{r.dishName ?? r.dishId}</p>
+                    <div className="mt-1"><Stars rating={r.rating} /></div>
+                  </div>
+                  <button
+                    onClick={() => handleDelete(r.id)}
+                    className="text-gray-400 hover:text-red-500 transition-colors flex-shrink-0"
+                    aria-label="Supprimer l'avis"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+                {r.comment ? (
+                  <p className="mt-2 text-sm text-gray-600 whitespace-pre-wrap break-words">{r.comment}</p>
+                ) : (
+                  <p className="mt-2 text-sm text-gray-300 italic">Aucun commentaire</p>
+                )}
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs text-gray-400">
+                  <span className="truncate">{r.subscriber.email ?? r.subscriber.phone}</span>
+                  <span className="flex-shrink-0">{new Date(r.createdAt).toLocaleDateString('fr-FR')}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          </>
         )}
 
         {data && data.pages > 1 && (
