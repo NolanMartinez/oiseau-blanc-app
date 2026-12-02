@@ -68,10 +68,26 @@ function PriceCell({ dish }: { dish: FridgeDish }) {
 
 // Ouverture/fermeture à distance d'un casier : empile une commande que la borne
 // récupère et exécute en local (quelques secondes si elle est en ligne).
-function RemoteLockerControl({ fridgeId }: { fridgeId: string }) {
+function RemoteLockerControl({ fridgeId, onChanged }: { fridgeId: string; onChanged?: () => void }) {
   const [box, setBox] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // « Vider » : remet tout le stock de la machine à 0 (ne touche pas aux portes).
+  async function empty() {
+    if (!confirm('Vider cette machine ? Tout le stock enregistré repasse à 0 et les promos sont retirées. À utiliser quand on retire physiquement les plats.')) return;
+    setBusy(true);
+    setMsg('');
+    try {
+      const res = await api.post(`/admin/frigos/${fridgeId}/empty`);
+      setMsg(`Machine vidée (${res.data.emptied ?? 0} plat(s) remis à 0).`);
+      onChanged?.();
+    } catch {
+      setMsg('Échec du vidage.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function send(action: 'open' | 'close_all') {
     setBusy(true);
@@ -118,6 +134,13 @@ function RemoteLockerControl({ fridgeId }: { fridgeId: string }) {
           className="flex items-center gap-1.5 border border-gray-300 text-gray-700 px-3 py-2 rounded-lg text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
         >
           <Lock size={15} /> Tout fermer
+        </button>
+        <button
+          onClick={empty}
+          disabled={busy}
+          className="flex items-center gap-1.5 border border-red-300 text-red-700 px-3 py-2 rounded-lg text-sm font-medium hover:bg-red-50 disabled:opacity-50"
+        >
+          <Trash2 size={15} /> Vider
         </button>
         {msg && <span className="text-xs text-gray-500">{msg}</span>}
       </div>
@@ -307,12 +330,14 @@ function FridgeCard({
   onRemoveDish,
   onEditFridge,
   onDeleteFridge,
+  onChanged,
 }: {
   fridge: Fridge;
   onEditDish: (fridge: Fridge, dish: FridgeDish) => void;
   onRemoveDish: (dish: FridgeDish) => void;
   onEditFridge: (fridge: Fridge) => void;
   onDeleteFridge: (fridge: Fridge) => void;
+  onChanged: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -463,7 +488,7 @@ function FridgeCard({
             </div>
           )}
           <LockerList fridge={fridge} />
-          <RemoteLockerControl fridgeId={fridge.id} />
+          <RemoteLockerControl fridgeId={fridge.id} onChanged={onChanged} />
         </div>
       )}
     </div>
@@ -573,6 +598,7 @@ export function Frigos() {
               onRemoveDish={handleRemoveDish}
               onEditFridge={(f) => setFridgeForm({ id: f.id, name: f.name, serialNumber: f.serialNumber ?? '', location: f.location ?? '', teamviewerId: f.teamviewerId ?? '', teamviewerPassword: f.teamviewerPassword ?? '' })}
               onDeleteFridge={handleDeleteFridge}
+              onChanged={fetchData}
             />
           ))}
         </div>

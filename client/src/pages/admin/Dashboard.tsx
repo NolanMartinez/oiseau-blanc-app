@@ -104,7 +104,7 @@ export function Dashboard() {
   const kpis = [
     { label: 'Ventes', value: stats?.salesCount ?? '—', icon: ShoppingCart, color: 'bg-emerald-50 text-emerald-600' },
     { label: "Chiffre d'affaires", value: stats ? `${stats.revenue.toFixed(2)} €` : '—', icon: Euro, color: 'bg-emerald-50 text-emerald-600' },
-    { label: 'Abonnés', value: stats?.subscribers ?? '—', icon: Users, color: 'bg-blue-50 text-blue-600' },
+    { label: 'Nouveaux abonnés', value: stats?.subscribers ?? '—', icon: Users, color: 'bg-blue-50 text-blue-600' },
     { label: 'Avis déposés', value: stats?.reviews ?? '—', icon: Star, color: 'bg-yellow-50 text-yellow-600' },
     { label: 'Sondages actifs', value: stats?.activeSurveys ?? '—', icon: ClipboardList, color: 'bg-green-50 text-green-600' },
   ];
@@ -115,8 +115,11 @@ export function Dashboard() {
     return index % step === 0 || index === data.length - 1;
   }
 
+  const monthLabel = new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+
   return (
     <AdminLayout title="Dashboard">
+      <p className="text-sm text-gray-500 mb-4 first-letter:uppercase">Données du mois en cours — {monthLabel}</p>
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {kpis.map(({ label, value, icon: Icon, color }) => (
@@ -135,7 +138,7 @@ export function Dashboard() {
       {/* Ventes */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
         <div className="bg-white rounded-xl border border-gray-200 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Ventes — 30 derniers jours</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Ventes — ce mois-ci</h3>
           {!stats ? (
             <div className="h-48 flex items-center justify-center text-sm text-gray-400">Chargement…</div>
           ) : (
@@ -186,7 +189,7 @@ export function Dashboard() {
 
         {/* Avis par jour */}
         <div className="bg-white rounded-xl border border-gray-200 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Avis déposés — 30 derniers jours</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Avis déposés — ce mois-ci</h3>
           {!stats ? (
             <div className="h-48 flex items-center justify-center text-sm text-gray-400">Chargement…</div>
           ) : (
@@ -226,7 +229,7 @@ export function Dashboard() {
 
         {/* Abonnés par jour */}
         <div className="bg-white rounded-xl border border-gray-200 p-5">
-          <h3 className="text-sm font-semibold text-gray-700 mb-4">Nouveaux abonnés — 30 derniers jours</h3>
+          <h3 className="text-sm font-semibold text-gray-700 mb-4">Nouveaux abonnés — ce mois-ci</h3>
           {!stats ? (
             <div className="h-48 flex items-center justify-center text-sm text-gray-400">Chargement…</div>
           ) : (
@@ -267,7 +270,7 @@ export function Dashboard() {
 
       {/* Notes par plat */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
-        <h3 className="text-sm font-semibold text-gray-700 mb-4">Notes moyennes par plat</h3>
+        <h3 className="text-sm font-semibold text-gray-700 mb-4">Notes moyennes par plat — ce mois-ci</h3>
         {!stats ? (
           <div className="h-48 flex items-center justify-center text-sm text-gray-400">Chargement…</div>
         ) : stats.ratingsByDish.length === 0 ? (

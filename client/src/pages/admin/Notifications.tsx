@@ -23,7 +23,7 @@ const TEMPLATES: Template[] = [
     icon: Refrigerator,
     label: 'Nouveau plat',
     title: '🥘 Nouveau plat disponible',
-    body: 'Un nouveau plat vient d\'arriver dans votre frigo favori. Dépêchez-vous !',
+    body: 'Un nouveau plat vient d\'arriver dans votre Friggo favori. Dépêchez-vous !',
     url: '/app/mon-frigo',
   },
   {

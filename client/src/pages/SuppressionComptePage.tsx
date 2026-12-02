@@ -41,7 +41,7 @@ export function SuppressionComptePage() {
           <Li>Votre adresse e-mail et votre numéro de téléphone (le cas échéant).</Li>
           <Li>Votre code de fidélité et votre solde de points.</Li>
           <Li>Vos avis, notes et réponses aux sondages.</Li>
-          <Li>Vos consentements (email / notifications) et votre frigo favori.</Li>
+          <Li>Vos consentements (email / notifications) et votre Friggo favori.</Li>
         </ul>
 
         <H>Données conservées</H>

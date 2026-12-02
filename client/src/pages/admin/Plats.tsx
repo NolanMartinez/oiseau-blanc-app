@@ -464,8 +464,9 @@ export function Plats() {
   const [translateResult, setTranslateResult] = useState<string | null>(null);
   // Recherche + tri de la carte (demande Frédéric).
   const [search, setSearch] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('name');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  // Tri par défaut : plats actifs d'abord, inactifs ensuite (demande Frédéric).
+  const [sortKey, setSortKey] = useState<SortKey>('status');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -504,7 +505,11 @@ export function Plats() {
         case 'salesCount': return (a.salesCount - b.salesCount) * dir;
         case 'price': return (a.price - b.price) * dir;
         case 'fridges': return (a._count.fridgeStocks - b._count.fridgeStocks) * dir;
-        case 'status': return ((a.isActive ? 1 : 0) - (b.isActive ? 1 : 0)) * dir;
+        case 'status': {
+          // Actif/inactif en priorité, puis ordre alphabétique à l'intérieur de chaque groupe.
+          const s = ((a.isActive ? 1 : 0) - (b.isActive ? 1 : 0)) * dir;
+          return s !== 0 ? s : a.name.localeCompare(b.name, 'fr');
+        }
         default: return 0;
       }
     });

@@ -7,6 +7,7 @@ import {
   updateFridge,
   deleteFridge,
   queueFridgeCommand,
+  emptyFridgeStock,
 } from '../controllers/frigo.controller';
 
 const router = Router();
@@ -20,5 +21,7 @@ router.patch('/:id', updateFridge);
 router.delete('/:id', deleteFridge);
 // Ouverture/fermeture à distance d'un casier (empile une commande pour la borne).
 router.post('/:id/commands', queueFridgeCommand);
+// « Vider » la machine : remet tout son stock à zéro.
+router.post('/:id/empty', emptyFridgeStock);
 
 export default router;

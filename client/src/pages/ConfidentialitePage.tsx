@@ -34,7 +34,7 @@ export function ConfidentialitePage() {
           <Li><strong>Achats</strong> : plats achetés, montant, date et frigo concerné (justificatifs d'achat).</Li>
           <Li><strong>Avis et sondages</strong> : notes, commentaires et réponses que vous déposez volontairement.</Li>
           <Li><strong>Notifications</strong> : jeton de notification (push) et vos consentements email / push.</Li>
-          <Li><strong>Frigo favori</strong> : le frigo que vous sélectionnez pour personnaliser l'affichage.</Li>
+          <Li><strong>Friggo favori</strong> : le frigo que vous sélectionnez pour personnaliser l'affichage.</Li>
         </ul>
         <P>Nous ne collectons pas de données bancaires : les paiements sont traités directement par le terminal de paiement sur le frigo.</P>
 

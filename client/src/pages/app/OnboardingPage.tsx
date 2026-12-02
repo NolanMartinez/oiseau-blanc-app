@@ -124,7 +124,7 @@ export function OnboardingPage() {
             Restez<br />informé
           </h2>
           <p className="text-texte" style={{ color: 'var(--ink-soft)', maxWidth: '30ch' }}>
-            Recevez une notification dès qu'un nouveau plat est disponible dans votre frigo favori.
+            Recevez une notification dès qu'un nouveau plat est disponible dans votre Friggo favori.
           </p>
 
           <div className="flex-1" />
@@ -175,7 +175,7 @@ export function OnboardingPage() {
             Choisissez<br />votre frigo
           </h1>
           <p className="text-texte mb-8" style={{ color: 'var(--ink-soft)', maxWidth: '30ch' }}>
-            Votre frigo favori sera votre point de départ à chaque connexion.
+            Votre Friggo favori sera votre point de départ à chaque connexion.
           </p>
 
           {loadingFridges ? (

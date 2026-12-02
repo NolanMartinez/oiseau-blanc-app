@@ -33,9 +33,9 @@ function fillDailyArray(
 
 router.get('/stats', async (_req, res) => {
   const now = new Date();
-  const thirtyDaysAgo = new Date(now);
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
-  thirtyDaysAgo.setHours(0, 0, 0, 0);
+  // Dashboard = données du MOIS EN COURS (du 1er du mois à maintenant), plus
+  // pertinent que la fenêtre glissante de 30 jours (demande Frédéric).
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
 
   const [
     subscribers,
@@ -51,8 +51,8 @@ router.get('/stats', async (_req, res) => {
     salesRaw,
     salesByDishRaw,
   ] = await Promise.all([
-    prisma.subscriber.count(),
-    prisma.review.count(),
+    prisma.subscriber.count({ where: { createdAt: { gte: monthStart } } }),
+    prisma.review.count({ where: { createdAt: { gte: monthStart } } }),
     prisma.preferenceSurvey.count({ where: { active: true } }),
     prisma.menuVote.count({ where: { voteDeadline: { gt: now } } }),
 
@@ -60,7 +60,7 @@ router.get('/stats', async (_req, res) => {
     prisma.$queryRaw<{ date: string; count: number }[]>`
       SELECT DATE_FORMAT(created_at, '%Y-%m-%d') as date, COUNT(*) as count
       FROM avis
-      WHERE created_at >= ${thirtyDaysAgo}
+      WHERE created_at >= ${monthStart}
       GROUP BY date
       ORDER BY date ASC
     `,
@@ -69,7 +69,7 @@ router.get('/stats', async (_req, res) => {
     prisma.$queryRaw<{ date: string; count: number }[]>`
       SELECT DATE_FORMAT(created_at, '%Y-%m-%d') as date, COUNT(*) as count
       FROM abonnes
-      WHERE created_at >= ${thirtyDaysAgo}
+      WHERE created_at >= ${monthStart}
       GROUP BY date
       ORDER BY date ASC
     `,
@@ -77,6 +77,7 @@ router.get('/stats', async (_req, res) => {
     // Notes moyennes par plat
     prisma.review.groupBy({
       by: ['dishId'],
+      where: { createdAt: { gte: monthStart } },
       _avg: { rating: true },
       _count: { rating: true },
     }),
@@ -85,16 +86,16 @@ router.get('/stats', async (_req, res) => {
     prisma.dish.findMany({ select: { id: true, name: true } }),
 
     // Ventes : total, chiffre d'affaires, par jour, par plat
-    prisma.sale.count(),
-    prisma.sale.aggregate({ _sum: { amount: true } }),
+    prisma.sale.count({ where: { soldAt: { gte: monthStart } } }),
+    prisma.sale.aggregate({ _sum: { amount: true }, where: { soldAt: { gte: monthStart } } }),
     prisma.$queryRaw<{ date: string; count: number }[]>`
       SELECT DATE_FORMAT(sold_at, '%Y-%m-%d') as date, COUNT(*) as count
       FROM ventes
-      WHERE sold_at >= ${thirtyDaysAgo}
+      WHERE sold_at >= ${monthStart}
       GROUP BY date
       ORDER BY date ASC
     `,
-    prisma.sale.groupBy({ by: ['dishId'], _count: { _all: true }, _sum: { amount: true } }),
+    prisma.sale.groupBy({ by: ['dishId'], where: { soldAt: { gte: monthStart } }, _count: { _all: true }, _sum: { amount: true } }),
   ]);
 
   // Carte id → nom des plats
@@ -126,12 +127,12 @@ router.get('/stats', async (_req, res) => {
     reviews,
     activeSurveys,
     openVotes,
-    reviewsLast30Days: fillDailyArray(reviewsRaw, thirtyDaysAgo, now),
-    subscribersLast30Days: fillDailyArray(subscribersRaw, thirtyDaysAgo, now),
+    reviewsLast30Days: fillDailyArray(reviewsRaw, monthStart, now),
+    subscribersLast30Days: fillDailyArray(subscribersRaw, monthStart, now),
     ratingsByDish,
     salesCount,
     revenue: Math.round(revenueAgg._sum.amount ?? 0) / 100,
-    salesLast30Days: fillDailyArray(salesRaw, thirtyDaysAgo, now),
+    salesLast30Days: fillDailyArray(salesRaw, monthStart, now),
     topSellers,
   });
 });

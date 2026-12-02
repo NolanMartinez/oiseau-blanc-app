@@ -550,6 +550,22 @@ export async function queueFridgeCommand(req: Request, res: Response): Promise<v
   res.status(201).json({ command: cmd });
 }
 
+// POST /api/v1/admin/frigos/:id/empty — « Vider » : remet tout le stock de la
+// machine à zéro (quantités à 0 + retire les promos). N'ouvre rien physiquement
+// (le bouton « Ouvrir » existe déjà par casier).
+export async function emptyFridgeStock(req: Request, res: Response): Promise<void> {
+  const meta = await getFridgeMeta(req.params['id'] as string);
+  if (!meta) {
+    res.status(404).json({ error: 'Frigo introuvable' });
+    return;
+  }
+  const result = await prisma.fridgeStock.updateMany({
+    where: { frigoId: meta.id },
+    data: { quantity: 0, promoPercent: null },
+  });
+  res.json({ emptied: result.count });
+}
+
 // GET /api/v1/public/frigos/:id/commands — la borne récupère (et vide) ses commandes.
 export async function pullFridgeCommands(req: Request, res: Response): Promise<void> {
   const meta = await getFridgeMeta(req.params['id'] as string);
