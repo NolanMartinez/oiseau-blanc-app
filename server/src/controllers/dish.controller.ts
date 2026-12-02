@@ -14,6 +14,8 @@ const dishSelect = {
   dlcDays: true,
   imageMimeType: true,
   isActive: true,
+  isVegetarian: true,
+  meatOrigin: true,
   createdAt: true,
   updatedAt: true,
 } as const;
@@ -38,6 +40,8 @@ const createDishSchema = z.object({
   allergens: z.array(z.string().min(1).max(40)).default([]),
   dlcDays: z.number().int().positive().max(365).nullable().optional(),
   isActive: z.boolean().default(true),
+  isVegetarian: z.boolean().default(false),
+  meatOrigin: z.string().max(120).nullable().optional(),
   image: imageSchema.nullable().optional(),
 });
 
@@ -50,6 +54,8 @@ const updateDishSchema = z.object({
   allergens: z.array(z.string().min(1).max(40)).optional(),
   dlcDays: z.number().int().positive().max(365).nullable().optional(),
   isActive: z.boolean().optional(),
+  isVegetarian: z.boolean().optional(),
+  meatOrigin: z.string().max(120).nullable().optional(),
   image: imageSchema.nullable().optional(),
 });
 
@@ -196,6 +202,7 @@ export async function listPublicDishes(_req: Request, res: Response): Promise<vo
     select: {
       id: true, name: true, category: true, description: true,
       price: true, allergens: true, dlcDays: true, imageMimeType: true,
+      isVegetarian: true, meatOrigin: true,
       updatedAt: true,
     },
     orderBy: { name: 'asc' },

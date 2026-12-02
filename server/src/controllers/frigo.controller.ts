@@ -32,6 +32,8 @@ async function stockByFridge(lang: string): Promise<Map<string, ReturnType<typeo
           allergens: true,
           dlcDays: true,
           isActive: true,
+          isVegetarian: true,
+          meatOrigin: true,
           imageMimeType: true,
           updatedAt: true,
           translations: {
@@ -43,34 +45,47 @@ async function stockByFridge(lang: string): Promise<Map<string, ReturnType<typeo
     },
   });
 
+  // Note moyenne par plat (toutes périodes) — l'app n'affiche que si ≥ 4,5.
+  const ratings = await prisma.review.groupBy({
+    by: ['dishId'],
+    _avg: { rating: true },
+    _count: { rating: true },
+  });
+  const ratingMap = new Map(ratings.map((r) => [r.dishId, r]));
+
   const map = new Map<string, ReturnType<typeof toDishEntry>[]>();
   for (const stock of stocks) {
     if (!stock.dish.isActive) continue;
     const list = map.get(stock.frigoId) ?? [];
-    list.push(toDishEntry(stock));
+    list.push(toDishEntry(stock, ratingMap.get(stock.dish.id)));
     map.set(stock.frigoId, list);
   }
   return map;
 }
 
-function toDishEntry(stock: {
-  id: string;
-  quantity: number;
-  expiryDate: Date | null;
-  promoPercent: number | null;
-  dish: {
+function toDishEntry(
+  stock: {
     id: string;
-    name: string;
-    category: string;
-    description: string | null;
-    price: number;
-    allergens: unknown; // JSON (tableau de chaînes) en MySQL
-    dlcDays: number | null;
-    imageMimeType: string | null;
-    updatedAt: Date;
-    translations: { name: string; description: string | null }[];
-  };
-}) {
+    quantity: number;
+    expiryDate: Date | null;
+    promoPercent: number | null;
+    dish: {
+      id: string;
+      name: string;
+      category: string;
+      description: string | null;
+      price: number;
+      allergens: unknown; // JSON (tableau de chaînes) en MySQL
+      dlcDays: number | null;
+      isVegetarian: boolean;
+      meatOrigin: string | null;
+      imageMimeType: string | null;
+      updatedAt: Date;
+      translations: { name: string; description: string | null }[];
+    };
+  },
+  rating?: { _avg: { rating: number | null }; _count: { rating: number } },
+) {
   const { dish } = stock;
   const t = dish.translations[0];
   const displayName = t?.name ?? dish.name;
@@ -94,6 +109,11 @@ function toDishEntry(stock: {
     promoPercent: stock.promoPercent,
     finalPrice,
     hasImage: dish.imageMimeType != null,
+    isVegetarian: dish.isVegetarian,
+    meatOrigin: dish.meatOrigin,
+    // Note moyenne (arrondie au dixième) + nombre d'avis. L'app masque si < 4,5.
+    rating: rating && rating._avg.rating != null ? Math.round(rating._avg.rating * 10) / 10 : null,
+    ratingCount: rating?._count.rating ?? 0,
     updatedAt: dish.updatedAt.toISOString(),
   };
 }

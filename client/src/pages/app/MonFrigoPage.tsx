@@ -290,6 +290,22 @@ export function MonFrigoPage() {
                           </span>
                         )}
                       </div>
+                      {/* Badges : végétarien + note moyenne (affichée seulement si ≥ 4,5) */}
+                      {(dish.isVegetarian || (dish.rating != null && dish.rating >= 4.5)) && (
+                        <div className="flex items-center gap-2 mb-2 flex-wrap">
+                          {dish.isVegetarian && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: 'var(--green-soft)', color: 'var(--green)' }}>
+                              🌱 Végétarien
+                            </span>
+                          )}
+                          {dish.rating != null && dish.rating >= 4.5 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold" style={{ background: 'var(--yellow-soft)', color: '#a17600' }}>
+                              <Star size={11} fill="#f5b400" strokeWidth={0} />
+                              {dish.rating.toFixed(1).replace('.', ',')}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {dish.description && (
                         <p className="text-[13px] mb-3 leading-snug" style={{ color: 'var(--ink-soft)' }}>
                           {dish.description}
@@ -298,6 +314,11 @@ export function MonFrigoPage() {
                       {dish.allergens.length > 0 && (
                         <p className="text-[11px] mb-3" style={{ color: 'var(--ink-faint)' }}>
                           {t('allergens')} · {dish.allergens.join(', ')}
+                        </p>
+                      )}
+                      {dish.meatOrigin && (
+                        <p className="text-[11px] mb-3" style={{ color: 'var(--ink-faint)' }}>
+                          Origine viande · {dish.meatOrigin}
                         </p>
                       )}
                       <div className="flex items-center justify-between gap-2 flex-wrap">

@@ -12,6 +12,11 @@ export interface FridgeDish {
   promoPercent: number | null;
   finalPrice: number;
   hasImage: boolean;
+  isVegetarian: boolean;
+  meatOrigin: string | null;
+  // Note moyenne du plat (toutes périodes) + nb d'avis. L'app n'affiche que si ≥ 4,5.
+  rating: number | null;
+  ratingCount: number;
 }
 
 export interface Fridge {
@@ -54,6 +59,8 @@ export interface CatalogDish {
   dlcDays: number | null;
   hasImage: boolean;
   isActive: boolean;
+  isVegetarian: boolean;
+  meatOrigin: string | null;
   createdAt: string;
   updatedAt: string;
   rating: number | null;

@@ -33,6 +33,8 @@ function DishModal({
   const [description, setDescription] = useState(initial?.description ?? '');
   const [allergens, setAllergens] = useState<string[]>(initial?.allergens ?? []);
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
+  const [isVegetarian, setIsVegetarian] = useState(initial?.isVegetarian ?? false);
+  const [meatOrigin, setMeatOrigin] = useState(initial?.meatOrigin ?? '');
   const [newImage, setNewImage] = useState<ImageChange>(undefined);
   const [imageProcessing, setImageProcessing] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
@@ -106,6 +108,8 @@ function DishModal({
         description: description.trim() || null,
         allergens,
         isActive,
+        isVegetarian,
+        meatOrigin: meatOrigin.trim() || null,
       };
       if (newImage !== undefined) payload.image = newImage;
 
@@ -283,6 +287,32 @@ function DishModal({
                   <span className="capitalize">{a}</span>
                 </label>
               ))}
+            </div>
+          </div>
+
+          {/* Végétarien + origine des viandes */}
+          <div className="space-y-3">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <div
+                onClick={() => setIsVegetarian((v) => !v)}
+                className={`w-10 h-5 rounded-full transition-colors flex-shrink-0 ${isVegetarian ? 'bg-green-500' : 'bg-gray-300'}`}
+              >
+                <span
+                  className={`block w-4 h-4 bg-white rounded-full shadow mt-0.5 transition-transform ${isVegetarian ? 'translate-x-5' : 'translate-x-0.5'}`}
+                />
+              </div>
+              <span className="text-sm text-gray-700">Plat végétarien 🌱</span>
+            </label>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Origine des viandes</label>
+              <input
+                type="text"
+                value={meatOrigin}
+                onChange={(e) => setMeatOrigin(e.target.value)}
+                placeholder="Ex : Bœuf origine France"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <p className="text-xs text-gray-400 mt-1">Affiché sur la fiche du plat. Laissez vide si non concerné.</p>
             </div>
           </div>
 

@@ -184,6 +184,8 @@ model Dish {
   imageData     Bytes?   @map("image_data") @db.LongBlob
   imageMimeType String?  @map("image_mime_type")
   isActive      Boolean  @default(true) @map("is_active")
+  isVegetarian  Boolean  @default(false) @map("is_vegetarian")
+  meatOrigin    String?  @map("meat_origin")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
