@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { App as CapApp } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { useUserAuth } from '../../context/UserAuthContext';
-import { checkFavoritePromos, isNative } from '../../services/localNotifs';
+import { checkFavoritePromos, checkReviewPrompts, isNative } from '../../services/localNotifs';
 
 // Toutes les 10 min tant que l'app est au premier plan.
 const POLL_MS = 10 * 60 * 1000;
@@ -23,10 +23,12 @@ export function PromoNotifier() {
 
     // Vérif immédiate au montage / changement de frigo favori.
     void checkFavoritePromos(favoriId);
+    void checkReviewPrompts();
 
     // Reprise de l'app (retour au premier plan).
     const resumeP = CapApp.addListener('resume', () => {
       void checkFavoritePromos(favoriId);
+      void checkReviewPrompts();
     });
 
     // Tap sur la notification → ouvre le frigo favori.
@@ -38,6 +40,7 @@ export function PromoNotifier() {
     // Sondage léger tant que l'app vit (premier plan).
     const timer = window.setInterval(() => {
       void checkFavoritePromos(favoriId);
+      void checkReviewPrompts();
     }, POLL_MS);
 
     return () => {

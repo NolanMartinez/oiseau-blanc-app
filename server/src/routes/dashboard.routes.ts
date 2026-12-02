@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
 import { prisma } from '../utils/prisma';
+import { getOfflineFridges } from '../services/fridgeMonitor';
 
 const router = Router();
 router.use(requireAuth);
@@ -112,6 +113,9 @@ router.get('/stats', async (_req, res) => {
     .sort((a, b) => b.count - a.count)
     .slice(0, 8);
 
+  // Frigos/bornes actuellement hors ligne (déjà vus au moins une fois) → bannière.
+  const offlineFridges = await getOfflineFridges();
+
   const topSellers = salesByDishRaw
     .map((s) => ({
       dishId: s.dishId,
@@ -134,6 +138,7 @@ router.get('/stats', async (_req, res) => {
     revenue: Math.round(revenueAgg._sum.amount ?? 0) / 100,
     salesLast30Days: fillDailyArray(salesRaw, monthStart, now),
     topSellers,
+    offlineFridges,
   });
 });
 

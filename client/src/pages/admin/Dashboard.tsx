@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Users, Star, ClipboardList, ShoppingCart, Euro } from 'lucide-react';
+import { Users, Star, ClipboardList, ShoppingCart, Euro, WifiOff } from 'lucide-react';
 import {
   ResponsiveContainer,
   LineChart,
@@ -33,6 +33,14 @@ interface TopSeller {
   revenue: number;
 }
 
+interface OfflineFridge {
+  id: string;
+  name: string;
+  location: string | null;
+  lastSeenAt: string;
+  minutesOffline: number;
+}
+
 interface Stats {
   subscribers: number;
   reviews: number;
@@ -44,6 +52,17 @@ interface Stats {
   revenue: number;
   salesLast30Days: DayPoint[];
   topSellers: TopSeller[];
+  offlineFridges: OfflineFridge[];
+}
+
+// "il y a 2 h 15" à partir d'un nombre de minutes hors ligne.
+function fmtOffline(minutes: number): string {
+  if (minutes < 60) return `depuis ${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h < 24) return `depuis ${h} h${m > 0 ? ` ${m.toString().padStart(2, '0')}` : ''}`;
+  const d = Math.floor(h / 24);
+  return `depuis ${d} jour${d > 1 ? 's' : ''}`;
 }
 
 // Formate "2026-04-14" → "14/04"
@@ -117,8 +136,33 @@ export function Dashboard() {
 
   const monthLabel = new Date().toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 
+  const offlineFridges = stats?.offlineFridges ?? [];
+
   return (
     <AdminLayout title="Dashboard">
+      {/* Alerte frigo/borne hors ligne */}
+      {offlineFridges.length > 0 && (
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4">
+          <div className="flex items-center gap-2 mb-2">
+            <WifiOff size={18} className="text-red-600" />
+            <p className="text-sm font-semibold text-red-700">
+              {offlineFridges.length === 1
+                ? '1 frigo hors ligne'
+                : `${offlineFridges.length} frigos hors ligne`}
+            </p>
+          </div>
+          <ul className="space-y-1">
+            {offlineFridges.map((f) => (
+              <li key={f.id} className="text-sm text-red-700 flex flex-wrap items-baseline gap-x-2">
+                <span className="font-medium">{f.name}</span>
+                {f.location && <span className="text-red-500">· {f.location}</span>}
+                <span className="text-red-500">— hors ligne {fmtOffline(f.minutesOffline)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <p className="text-sm text-gray-500 mb-4 first-letter:uppercase">Données du mois en cours — {monthLabel}</p>
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">

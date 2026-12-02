@@ -235,6 +235,7 @@ model Fridge {
   location           String?
   teamviewerId       String?  @map("teamviewer_id")
   teamviewerPassword String?  @map("teamviewer_password")
+  lastSeenAt         DateTime? @map("last_seen_at") // dernière synchro borne (persistée, pour l'alerte hors ligne)
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 

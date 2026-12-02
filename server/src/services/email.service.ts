@@ -314,6 +314,36 @@ export async function sendDailyReportEmail(
   });
 }
 
+/** Alerte « frigo hors ligne » (ou retour en ligne) envoyée aux super admins. */
+export async function sendFridgeOfflineEmail(
+  to: string,
+  data: { name: string; location: string | null; lastSeenAt: Date; online: boolean },
+): Promise<boolean> {
+  const place = data.location ? ` (${data.location})` : '';
+  const when = data.lastSeenAt.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+
+  if (data.online) {
+    const html = layout(
+      'Frigo de nouveau en ligne ✅',
+      `<p style="color:#374151;font-size:15px;line-height:1.6">Bonne nouvelle : le frigo <b>${data.name}</b>${place} communique de nouveau avec Friggo.</p>`,
+    );
+    return sendEmail({ to, subject: `Friggo — ${data.name} de nouveau en ligne ✅`, html, text: `${data.name}${place} est de nouveau en ligne.` });
+  }
+
+  const html = layout(
+    'Frigo hors ligne ⚠️',
+    `<p style="color:#374151;font-size:15px;line-height:1.6">Le frigo <b>${data.name}</b>${place} ne communique plus avec Friggo.</p>
+     <p style="color:#6b7280;font-size:13px;line-height:1.6">Dernière synchronisation : <b>${when}</b>.</p>
+     <p style="color:#6b7280;font-size:13px;line-height:1.6">Vérifiez l'alimentation électrique et la connexion internet de la borne.</p>`,
+  );
+  return sendEmail({
+    to,
+    subject: `⚠️ Friggo — ${data.name} hors ligne`,
+    html,
+    text: `${data.name}${place} est hors ligne depuis le ${when}. Vérifiez l'alimentation et la connexion de la borne.`,
+  });
+}
+
 /** Email de bienvenue à l'inscription (avec le code fidélité). */
 export async function sendWelcomeEmail(to: string, loyaltyCode?: string | null): Promise<boolean> {
   const loyalty = loyaltyCode

@@ -38,6 +38,47 @@ export async function recordPurchase(req: Request, res: Response): Promise<void>
   res.status(201).json({ purchase });
 }
 
+// GET /public/user/purchases/review-prompts
+// Achats récents (< 72 h) encore NON notés, échantillonnés (~1 sur 5) pour une
+// invitation à noter non-invasive quelques heures après l'achat. Déduplication
+// par plat. L'app planifie une notification LOCALE à partir de ce résultat.
+export async function listReviewPrompts(req: Request, res: Response): Promise<void> {
+  const subscriberId = (req as SubscriberRequest).subscriberId;
+  const since = new Date(Date.now() - 72 * 60 * 60 * 1000);
+
+  const [purchases, reviewedRows, dishes] = await Promise.all([
+    prisma.purchase.findMany({
+      where: { subscriberId, purchasedAt: { gte: since } },
+      orderBy: { purchasedAt: 'asc' },
+    }),
+    prisma.review.findMany({ where: { subscriberId }, select: { dishId: true } }),
+    prisma.dish.findMany({ select: { id: true, name: true } }),
+  ]);
+
+  const reviewed = new Set(reviewedRows.map((r) => r.dishId));
+  const dishName = new Map(dishes.map((d) => [d.id, d.name]));
+
+  const seenDish = new Set<string>();
+  const prompts: { purchaseId: string; dishId: string; dishName: string; frigoId: string; purchasedAt: string }[] = [];
+  for (const p of purchases) {
+    if (reviewed.has(p.dishId) || seenDish.has(p.dishId)) continue;
+    // Échantillon déterministe ~1/5 basé sur l'id d'achat : stable d'un appel à
+    // l'autre (on ne re-tire pas au sort à chaque sondage de l'app).
+    const h = [...p.id].reduce((a, c) => a + c.charCodeAt(0), 0);
+    if (h % 5 !== 0) continue;
+    seenDish.add(p.dishId);
+    prompts.push({
+      purchaseId: p.id,
+      dishId: p.dishId,
+      dishName: dishName.get(p.dishId) ?? p.dishId,
+      frigoId: p.frigoId,
+      purchasedAt: p.purchasedAt.toISOString(),
+    });
+  }
+
+  res.json({ prompts });
+}
+
 // GET /public/user/purchases
 export async function listMyPurchases(req: Request, res: Response): Promise<void> {
   const subscriberId = (req as SubscriberRequest).subscriberId;

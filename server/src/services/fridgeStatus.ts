@@ -2,7 +2,28 @@
  * État runtime des frigos (en mémoire) : dernière fois vue (synchro/stock poussé
  * par la borne) + dernière température connue. Sert à afficher « en ligne » et la
  * dernière synchro côté app web, sans table dédiée.
+ *
+ * En complément, chaque « vue » est aussi persistée en base (colonne
+ * `last_seen_at`, throttlée à 60 s) : la mémoire est perdue à chaque redémarrage
+ * du serveur, mais l'alerte « frigo hors ligne » a besoin d'un historique qui
+ * survit aux redémarrages (voir services/fridgeMonitor.ts).
  */
+import { prisma } from '../utils/prisma';
+import { logger } from '../utils/logger';
+
+const lastDbWrite = new Map<string, number>();
+const DB_WRITE_THROTTLE_MS = 60 * 1000;
+
+function persistLastSeen(frigoId: string): void {
+  const now = Date.now();
+  if (now - (lastDbWrite.get(frigoId) ?? 0) < DB_WRITE_THROTTLE_MS) return;
+  lastDbWrite.set(frigoId, now);
+  // Fire-and-forget : ne doit jamais faire échouer la synchro de la borne.
+  prisma.fridge
+    .update({ where: { id: frigoId }, data: { lastSeenAt: new Date(now) } })
+    .catch((e) => logger.debug({ err: e instanceof Error ? e.message : e, frigoId }, 'lastSeenAt non persisté'));
+}
+
 interface Status {
   temperature: number | null;
   lastSeen: number;
@@ -23,6 +44,7 @@ export function markSeen(frigoId: string, temperature?: number | null): void {
     tpeDetail: prev?.tpeDetail ?? null,
     tpeAt: prev?.tpeAt ?? null,
   });
+  persistLastSeen(frigoId);
 }
 
 /** Remonte l'état du TPE (terminal de paiement) diagnostiqué par la borne. */
@@ -35,6 +57,7 @@ export function markTpe(frigoId: string, ok: boolean, detail?: string | null): v
     tpeDetail: detail ?? null,
     tpeAt: Date.now(),
   });
+  persistLastSeen(frigoId);
 }
 
 export function getStatus(frigoId: string): {
