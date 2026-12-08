@@ -67,3 +67,39 @@ export async function setCompanyInfo(info: CompanyInfo): Promise<CompanyInfo> {
   });
   return info;
 }
+
+// Réglages de l'analyse IA automatique (heure de passage le matin).
+export interface AiConfig {
+  hour: number; // heure locale du serveur (0-23) de l'analyse quotidienne
+}
+
+const AI_KEY = 'aiAnalysis';
+const DEFAULT_AI: AiConfig = { hour: 5 };
+
+function clampHour(h: unknown): number {
+  const n = Math.floor(Number(h));
+  if (!Number.isFinite(n)) return DEFAULT_AI.hour;
+  return Math.min(23, Math.max(0, n));
+}
+
+export async function getAiConfig(): Promise<AiConfig> {
+  const row = await prisma.appSetting.findUnique({ where: { key: AI_KEY } });
+  if (!row) return { ...DEFAULT_AI };
+  try {
+    const parsed = JSON.parse(row.value) as Partial<AiConfig>;
+    return { hour: clampHour(parsed.hour) };
+  } catch {
+    return { ...DEFAULT_AI };
+  }
+}
+
+export async function setAiConfig(config: AiConfig): Promise<AiConfig> {
+  const clean: AiConfig = { hour: clampHour(config.hour) };
+  const value = JSON.stringify(clean);
+  await prisma.appSetting.upsert({
+    where: { key: AI_KEY },
+    create: { key: AI_KEY, value },
+    update: { value },
+  });
+  return clean;
+}

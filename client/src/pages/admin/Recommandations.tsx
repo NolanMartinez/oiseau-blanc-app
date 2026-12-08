@@ -296,6 +296,9 @@ export function Recommandations() {
   const [frigoId, setFrigoId] = useState('');
   const [ai, setAi] = useState<AiResult | null>(null);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
+  const [aiHour, setAiHour] = useState(5);
+  const [savingHour, setSavingHour] = useState(false);
+  const [hourSaved, setHourSaved] = useState(false);
 
   async function fetchRecommendations() {
     setLoading(true);
@@ -315,12 +318,32 @@ export function Recommandations() {
     api.get('/admin/frigos').then((res) => setFridges(res.data.fridges ?? [])).catch(() => {});
   }, []);
 
-  // Charge l'analyse IA en cache (celle du matin à 05:00) — gratuit, aucun appel IA.
+  // Charge l'analyse IA en cache (celle du matin) — gratuit, aucun appel IA.
   useEffect(() => {
     api.get('/admin/recommendations/ai/last')
       .then((res) => { if (res.data?.available) setAi(res.data); })
       .catch(() => {});
   }, []);
+
+  // Charge l'heure configurée de l'analyse automatique.
+  useEffect(() => {
+    api.get('/admin/recommendations/ai/config')
+      .then((res) => { if (typeof res.data?.hour === 'number') setAiHour(res.data.hour); })
+      .catch(() => {});
+  }, []);
+
+  async function saveAiHour(hour: number) {
+    setAiHour(hour);
+    setSavingHour(true);
+    setHourSaved(false);
+    try {
+      await api.put('/admin/recommendations/ai/config', { hour });
+      setHourSaved(true);
+      setTimeout(() => setHourSaved(false), 2500);
+    } finally {
+      setSavingHour(false);
+    }
+  }
 
   function handleIgnore(stockId: string) {
     setIgnored((prev) => new Set(prev).add(stockId));
@@ -382,14 +405,30 @@ export function Recommandations() {
     <AdminLayout title="Recommandations">
       {/* ─── Analyse IA : l'IA propose, l'admin applique ─────────────────── */}
       <section className="mb-8">
-        <div className="flex items-center gap-2 mb-3">
-          <Sparkles size={16} className="text-purple-600" />
-          <h3 className="text-sm font-semibold text-gray-700">Analyse IA</h3>
+        <div className="flex items-center flex-wrap gap-x-3 gap-y-2 mb-3">
+          <div className="flex items-center gap-2">
+            <Sparkles size={16} className="text-purple-600" />
+            <h3 className="text-sm font-semibold text-gray-700">Analyse IA</h3>
+          </div>
           {ai?.generatedAt && (
             <span className="text-xs text-gray-400">
               · analyse du {new Date(ai.generatedAt).toLocaleString('fr-FR')}
             </span>
           )}
+          <div className="flex items-center gap-2 ml-auto">
+            <span className="text-xs text-gray-500">Analyse automatique chaque jour à</span>
+            <select
+              value={aiHour}
+              onChange={(e) => saveAiHour(Number(e.target.value))}
+              disabled={savingHour}
+              className="border border-gray-300 rounded-lg px-2 py-1 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:opacity-50"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>{String(h).padStart(2, '0')}h00</option>
+              ))}
+            </select>
+            {hourSaved && <span className="text-xs text-green-600">✓ enregistré</span>}
+          </div>
         </div>
 
         {!ai && (

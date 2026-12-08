@@ -1,6 +1,7 @@
 import { prisma } from '../utils/prisma';
 import { logger } from '../utils/logger';
 import { sendAiAnalysisEmail } from './email.service';
+import { getAiConfig } from './settings.service';
 
 // Analyse IA des stocks : Claude (claude-opus-5-5) reçoit les données agrégées par
 // (frigo, plat) — ventes BORNE + APP, stock, DLC, prix/marge, note — et propose :
@@ -317,17 +318,30 @@ export async function runDailyAiAnalysis(): Promise<void> {
   logger.info({ promos: promos.length, stocking: stocking.length, recipients: recipients.length }, 'Analyse IA du matin envoyée');
 }
 
-/** Planifie l'analyse IA à 05:00 chaque matin, puis se reprogramme. */
+/** Planifie l'analyse IA chaque matin à l'heure configurée, puis se reprogramme. */
+let dailyTimer: NodeJS.Timeout | null = null;
+
+async function scheduleNextAiAnalysis(): Promise<void> {
+  if (dailyTimer) {
+    clearTimeout(dailyTimer);
+    dailyTimer = null;
+  }
+  const { hour } = await getAiConfig();
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, 0, 0, 0);
+  if (next <= now) next.setDate(next.getDate() + 1);
+  dailyTimer = setTimeout(() => {
+    runDailyAiAnalysis().catch((e) => logger.error({ err: e instanceof Error ? e.message : e }, 'Analyse IA du matin : échec'));
+    void scheduleNextAiAnalysis();
+  }, next.getTime() - now.getTime());
+  logger.info({ next: next.toISOString(), hour }, 'Analyse IA du matin planifiée');
+}
+
 export function scheduleDailyAiAnalysis(): void {
-  const schedule = () => {
-    const now = new Date();
-    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 5, 0, 0, 0);
-    if (next <= now) next.setDate(next.getDate() + 1);
-    setTimeout(() => {
-      runDailyAiAnalysis().catch((e) => logger.error({ err: e instanceof Error ? e.message : e }, 'Analyse IA du matin : échec'));
-      schedule();
-    }, next.getTime() - now.getTime());
-    logger.info({ next: next.toISOString() }, 'Analyse IA du matin planifiée (05:00)');
-  };
-  schedule();
+  void scheduleNextAiAnalysis();
+}
+
+/** Reprogramme l'analyse après un changement d'heure dans l'admin. */
+export function rescheduleDailyAiAnalysis(): void {
+  void scheduleNextAiAnalysis();
 }
