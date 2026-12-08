@@ -8,6 +8,7 @@ import {
   deleteFridge,
   queueFridgeCommand,
   emptyFridgeStock,
+  emptyFridgeLocker,
 } from '../controllers/frigo.controller';
 
 const router = Router();
@@ -23,5 +24,7 @@ router.delete('/:id', deleteFridge);
 router.post('/:id/commands', queueFridgeCommand);
 // « Vider » la machine : remet tout son stock à zéro.
 router.post('/:id/empty', emptyFridgeStock);
+// « Vider » le contenu d'un seul casier (−1 au stock du plat, casier retiré de la liste).
+router.post('/:id/lockers/empty', emptyFridgeLocker);
 
 export default router;

@@ -23,6 +23,19 @@ interface PageData {
   pages: number;
 }
 
+interface FridgeGroup {
+  frigoId: string;
+  frigoName: string;
+  location: string | null;
+  count: number;
+}
+
+interface Recap {
+  total: number;
+  groups: FridgeGroup[];
+  withoutFavorite: number;
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -37,6 +50,8 @@ export function Subscribers() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [recap, setRecap] = useState<Recap | null>(null);
+  const [deletingFridge, setDeletingFridge] = useState<string | null>(null);
 
   async function fetchSubscribers(p: number) {
     setLoading(true);
@@ -48,12 +63,41 @@ export function Subscribers() {
     }
   }
 
+  async function fetchRecap() {
+    try {
+      const res = await api.get('/admin/subscribers/by-fridge');
+      setRecap(res.data);
+    } catch {
+      /* best effort */
+    }
+  }
+
   useEffect(() => { fetchSubscribers(page); }, [page]);
+  useEffect(() => { fetchRecap(); }, []);
+
+  async function handleDeleteByFridge(g: FridgeGroup) {
+    const place = g.location ? ` (${g.location})` : '';
+    const first = confirm(
+      `Supprimer DÉFINITIVEMENT les ${g.count} abonné${g.count > 1 ? 's' : ''} de « ${g.frigoName} »${place} ?\n\n` +
+      `Cela efface leurs comptes, leurs points et historique de fidélité, leurs avis et réponses.\n` +
+      `À utiliser quand cette machine change de site (on repart de zéro). Action IRRÉVERSIBLE.`,
+    );
+    if (!first) return;
+    if (!confirm(`Dernière confirmation : supprimer ${g.count} abonné${g.count > 1 ? 's' : ''} ? Impossible à annuler.`)) return;
+    setDeletingFridge(g.frigoId);
+    try {
+      await api.delete(`/admin/subscribers/by-fridge/${g.frigoId}`);
+      await Promise.all([fetchRecap(), fetchSubscribers(1)]);
+      setPage(1);
+    } finally {
+      setDeletingFridge(null);
+    }
+  }
 
   async function handleDelete(id: string) {
     if (!confirm('Supprimer cet abonné ?')) return;
     await api.delete(`/admin/subscribers/${id}`);
-    fetchSubscribers(page);
+    await Promise.all([fetchSubscribers(page), fetchRecap()]);
   }
 
   async function handleExport() {
@@ -68,6 +112,42 @@ export function Subscribers() {
 
   return (
     <AdminLayout title="Abonnés">
+      {/* Récap par machine (frigo favori) + suppression groupée par site */}
+      {recap && recap.groups.length > 0 && (
+        <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4">
+          <div className="flex items-center gap-2 mb-3">
+            <Refrigerator size={16} className="text-[#319966]" />
+            <h2 className="text-sm font-semibold text-gray-700">Abonnés par machine</h2>
+            <span className="text-xs text-gray-400">· {recap.total} au total</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {recap.groups.map((g) => (
+              <div key={g.frigoId} className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-gray-800 truncate">{g.frigoName}</p>
+                  <p className="text-xs text-gray-400 truncate">
+                    {g.location ? `${g.location} · ` : ''}{g.count} abonné{g.count > 1 ? 's' : ''}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleDeleteByFridge(g)}
+                  disabled={deletingFridge === g.frigoId}
+                  title="Supprimer tous les abonnés de cette machine (changement de site)"
+                  className="flex items-center gap-1.5 border border-red-300 text-red-700 px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 disabled:opacity-50 flex-shrink-0"
+                >
+                  <Trash2 size={13} /> Supprimer
+                </button>
+              </div>
+            ))}
+          </div>
+          {recap.withoutFavorite > 0 && (
+            <p className="text-xs text-gray-400 mt-3">
+              {recap.withoutFavorite} abonné{recap.withoutFavorite > 1 ? 's' : ''} sans frigo favori (non rattaché{recap.withoutFavorite > 1 ? 's' : ''} à une machine).
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Compteur + export */}
       <div className="flex items-center justify-between mb-4">
         {data ? (

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../utils/prisma';
 import { getFridgeMeta } from '../services/fridges';
 import { markSeen, markTpe, getStatus } from '../services/fridgeStatus';
-import { setLockers, getLockers } from '../services/fridgeLockers';
+import { setLockers, getLockers, removeLocker } from '../services/fridgeLockers';
 import { enqueueCommand, drainCommands } from '../services/remoteCommands';
 import { scheduleNewDishNotification, flushNewDishNotifications } from '../services/newDishNotifier';
 import { creditPurchaseByCode } from '../services/loyalty.service';
@@ -584,6 +584,44 @@ export async function emptyFridgeStock(req: Request, res: Response): Promise<voi
     data: { quantity: 0, promoPercent: null },
   });
   res.json({ emptied: result.count });
+}
+
+// POST /api/v1/admin/frigos/:id/lockers/empty — « Vider » le CONTENU d'un seul
+// casier : on retire ce casier de la liste des casiers remplis et on décrémente
+// de 1 le stock du plat correspondant (1 casier = 1 portion). Le casier physique
+// existe toujours. N'ouvre rien. La prochaine remontée de la borne fait foi.
+const emptyLockerSchema = z.object({
+  board: z.string().min(1).max(1),
+  boxNumber: z.number().int().min(1).max(64),
+  dishId: z.string().min(1).optional(),
+});
+
+export async function emptyFridgeLocker(req: Request, res: Response): Promise<void> {
+  const meta = await getFridgeMeta(req.params['id'] as string);
+  if (!meta) {
+    res.status(404).json({ error: 'Frigo introuvable' });
+    return;
+  }
+  const parsed = emptyLockerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.flatten() });
+    return;
+  }
+  const { board, boxNumber, dishId } = parsed.data;
+
+  const removed = removeLocker(meta.id, board, boxNumber);
+
+  // Décrémente d'une portion le stock du plat (jamais sous zéro).
+  let decremented = 0;
+  if (dishId) {
+    const result = await prisma.fridgeStock.updateMany({
+      where: { frigoId: meta.id, dishId, quantity: { gt: 0 } },
+      data: { quantity: { decrement: 1 } },
+    });
+    decremented = result.count;
+  }
+
+  res.json({ removed, decremented });
 }
 
 // GET /api/v1/public/frigos/:id/commands — la borne récupère (et vide) ses commandes.

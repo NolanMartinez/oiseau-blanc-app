@@ -152,7 +152,7 @@ function RemoteLockerControl({ fridgeId, onChanged }: { fridgeId: string; onChan
 // Liste des casiers REMPLIS (remontés par la borne), chacun ouvrable à distance.
 // Plus pratique en dépannage : on voit le plat et on ouvre d'un clic, sans saisir
 // de numéro. Masquée si la borne n'a encore rien remonté (hors ligne / ancienne version).
-function LockerList({ fridge }: { fridge: Fridge }) {
+function LockerList({ fridge, onChanged }: { fridge: Fridge; onChanged?: () => void }) {
   const lockers = fridge.lockers ?? [];
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
@@ -170,6 +170,28 @@ function LockerList({ fridge }: { fridge: Fridge }) {
       setMsg(`Ouverture du casier ${l.boxNumber} envoyée.`);
     } catch {
       setMsg("Échec de l'envoi de la commande.");
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  // « Vider » : retire le CONTENU du casier (−1 au stock du plat). Le casier
+  // physique reste ; il disparaît juste de la liste des casiers remplis.
+  async function empty(l: FridgeLocker) {
+    if (!confirm(`Vider le contenu du casier ${l.boxNumber} (${l.dishName}) ? Le plat repasse à −1 en stock.`)) return;
+    const key = `${l.board}-${l.boxNumber}`;
+    setBusyKey(key);
+    setMsg('');
+    try {
+      await api.post(`/admin/frigos/${fridge.id}/lockers/empty`, {
+        board: l.board,
+        boxNumber: l.boxNumber,
+        dishId: l.dishId,
+      });
+      setMsg(`Casier ${l.boxNumber} vidé.`);
+      onChanged?.();
+    } catch {
+      setMsg('Échec du vidage du casier.');
     } finally {
       setBusyKey(null);
     }
@@ -197,13 +219,23 @@ function LockerList({ fridge }: { fridge: Fridge }) {
                 </p>
                 <p className="text-xs text-gray-500 truncate">{l.dishName}</p>
               </div>
-              <button
-                onClick={() => open(l)}
-                disabled={busyKey === key}
-                className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50 flex-shrink-0"
-              >
-                <DoorOpen size={14} /> Ouvrir
-              </button>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                <button
+                  onClick={() => open(l)}
+                  disabled={busyKey === key}
+                  className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+                >
+                  <DoorOpen size={14} /> Ouvrir
+                </button>
+                <button
+                  onClick={() => empty(l)}
+                  disabled={busyKey === key}
+                  title="Vider le contenu de ce casier"
+                  className="flex items-center gap-1.5 border border-red-300 text-red-700 px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-red-50 disabled:opacity-50"
+                >
+                  <Trash2 size={14} /> Vider
+                </button>
+              </div>
             </div>
           );
         })}
@@ -487,7 +519,7 @@ function FridgeCard({
               </table>
             </div>
           )}
-          <LockerList fridge={fridge} />
+          <LockerList fridge={fridge} onChanged={onChanged} />
           <RemoteLockerControl fridgeId={fridge.id} onChanged={onChanged} />
         </div>
       )}

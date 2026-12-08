@@ -32,3 +32,19 @@ export function getLockers(frigoId: string): LockerEntry[] {
   if (Date.now() - snap.at > STALE_MS) return [];
   return snap.lockers;
 }
+
+/**
+ * Retire un casier de la carte en mémoire (son contenu a été vidé depuis l'admin).
+ * Le casier physique existe toujours : on enlève juste l'entrée « rempli » pour
+ * qu'il disparaisse de la liste. La prochaine remontée de la borne fait foi.
+ * Retourne true si un casier a bien été retiré.
+ */
+export function removeLocker(frigoId: string, board: string, boxNumber: number): boolean {
+  const snap = store.get(frigoId);
+  if (!snap) return false;
+  const before = snap.lockers.length;
+  const lockers = snap.lockers.filter((l) => !(l.board === board && l.boxNumber === boxNumber));
+  if (lockers.length === before) return false;
+  store.set(frigoId, { lockers, at: snap.at });
+  return true;
+}
