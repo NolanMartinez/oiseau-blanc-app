@@ -47,3 +47,32 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+// Adoption du cycle de vie UIScene (obligatoire sur iOS 26+ : sans elle, l'app
+// se lançait sur un écran noir car iOS ignore UIMainStoryboardFile et n'avait
+// aucune SceneDelegate pour créer la fenêtre). On crée la fenêtre à partir de
+// Main.storyboard (dont le contrôleur initial est CAPBridgeViewController).
+// Cette classe vit dans AppDelegate.swift pour être compilée sans modifier le
+// projet Xcode (le build Codemagic ne régénère pas le .pbxproj).
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: windowScene)
+        let storyboard = UIStoryboard(name: "Main", bundle: nil)
+        window.rootViewController = storyboard.instantiateInitialViewController()
+        self.window = window
+        window.makeKeyAndVisible()
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        guard let urlContext = URLContexts.first else { return }
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: urlContext.url, options: [:])
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity) { _ in }
+    }
+}
