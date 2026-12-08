@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../utils/prisma';
+import { checkEmailDomain, normalizeEmail } from '../services/emailValidation.service';
 
 const createVoteSchema = z.object({
   title: z.string().min(1).max(200),
@@ -130,7 +131,16 @@ export async function castVote(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const { email, phone, selectedOption } = result.data;
+  const { phone, selectedOption } = result.data;
+  const email = result.data.email ? normalizeEmail(result.data.email) : undefined;
+
+  if (email) {
+    const domain = await checkEmailDomain(email);
+    if (!domain.ok) {
+      res.status(400).json({ error: domain.reason ?? 'Adresse email invalide.', suggestion: domain.suggestion });
+      return;
+    }
+  }
 
   let subscriber = email
     ? await prisma.subscriber.findUnique({ where: { email } })

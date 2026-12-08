@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '../utils/prisma';
+import { checkEmailDomain, normalizeEmail } from '../services/emailValidation.service';
 
 const createAdminSchema = z.object({
   email: z.string().email(),
@@ -30,7 +31,14 @@ export async function createAdmin(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const { email, password, role } = result.data;
+  const { password, role } = result.data;
+  const email = normalizeEmail(result.data.email);
+
+  const domain = await checkEmailDomain(email);
+  if (!domain.ok) {
+    res.status(400).json({ error: domain.reason ?? 'Adresse email invalide.', suggestion: domain.suggestion });
+    return;
+  }
 
   const exists = await prisma.admin.findUnique({ where: { email } });
   if (exists) {
@@ -55,9 +63,17 @@ export async function updateAdmin(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const { email, password, role } = result.data;
+  const { password, role } = result.data;
   const data: Record<string, unknown> = {};
-  if (email) data.email = email;
+  if (result.data.email) {
+    const email = normalizeEmail(result.data.email);
+    const domain = await checkEmailDomain(email);
+    if (!domain.ok) {
+      res.status(400).json({ error: domain.reason ?? 'Adresse email invalide.', suggestion: domain.suggestion });
+      return;
+    }
+    data.email = email;
+  }
   if (role) data.role = role;
   if (password) data.passwordHash = await bcrypt.hash(password, 12);
 

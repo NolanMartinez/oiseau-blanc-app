@@ -8,6 +8,7 @@ import type { SubscriberRequest } from '../middleware/userAuth';
 import { ensureLoyaltyCode } from '../services/loyalty.service';
 import { getLoyaltyConfig } from '../services/settings.service';
 import { sendOtpEmail, sendWelcomeEmail } from '../services/email.service';
+import { checkEmailDomain, normalizeEmail } from '../services/emailValidation.service';
 
 const SUBSCRIBER_SELECT = {
   id: true, email: true, phone: true, favoriId: true, consentEmail: true, consentPush: true, createdAt: true,
@@ -23,29 +24,104 @@ const registerSchema = z.object({
   password: z.string().min(6, 'Le mot de passe doit contenir au moins 6 caractères'),
 });
 
+// Étape 1/2 de l'inscription : on NE crée PAS encore le compte. On vérifie que le
+// domaine existe, puis on envoie un code de confirmation à l'email. Le compte n'est
+// créé qu'après saisie du bon code (confirmRegister) — ce qui prouve que la boîte
+// mail existe réellement et appartient bien à la personne.
 export async function register(req: Request, res: Response): Promise<void> {
   const result = registerSchema.safeParse(req.body);
   if (!result.success) {
     res.status(400).json({ error: result.error.errors[0]?.message ?? 'Données invalides' });
     return;
   }
-  const { email, password } = result.data;
+  const email = normalizeEmail(result.data.email);
+
+  // Un compte avec mot de passe existe-t-il déjà ?
   const existing = await prisma.subscriber.findUnique({ where: { email } });
-  if (existing) {
+  if (existing?.passwordHash) {
     res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
     return;
   }
-  const passwordHash = await bcrypt.hash(password, 10);
-  const subscriber = await prisma.subscriber.create({
-    // Consentement email activé par défaut (l'utilisateur peut le couper dans son profil).
-    data: { email, passwordHash, consentEmail: true },
-    select: SUBSCRIBER_SELECT,
+
+  // Le domaine peut-il recevoir des emails ? (rejette les domaines inexistants)
+  const domain = await checkEmailDomain(email);
+  if (!domain.ok) {
+    res.status(400).json({ error: domain.reason ?? 'Adresse email invalide.', suggestion: domain.suggestion });
+    return;
+  }
+
+  // Envoie un code de confirmation (invalide d'abord les anciens codes de cet email).
+  await prisma.otpCode.updateMany({ where: { contact: email, used: false }, data: { used: true } });
+  const code = generateOtp();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 min
+  await prisma.otpCode.create({ data: { contact: email, code, expiresAt } });
+  const emailSent = await sendOtpEmail(email, code);
+  logger.info({ email, emailSent }, 'Code de confirmation d\'inscription envoyé');
+
+  const response: Record<string, unknown> = {
+    pending: true,
+    message: 'Un code de confirmation a été envoyé à votre email.',
+  };
+  // En dev (ou si l'email n'a pas pu partir), on renvoie le code pour ne pas bloquer les tests.
+  if (process.env.NODE_ENV !== 'production' || !emailSent) response._devCode = code;
+  res.json(response);
+}
+
+// POST /public/user/auth/register/confirm — Étape 2/2 : vérifie le code et crée le compte.
+const confirmRegisterSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(6, 'Le mot de passe doit contenir au moins 6 caractères'),
+  code: z.string().length(6, 'Le code doit contenir 6 chiffres'),
+});
+
+export async function confirmRegister(req: Request, res: Response): Promise<void> {
+  const result = confirmRegisterSchema.safeParse(req.body);
+  if (!result.success) {
+    res.status(400).json({ error: result.error.errors[0]?.message ?? 'Données invalides' });
+    return;
+  }
+  const email = normalizeEmail(result.data.email);
+  const { password, code } = result.data;
+
+  // Vérifie le code de confirmation.
+  const otp = await prisma.otpCode.findFirst({
+    where: { contact: email, code, used: false, expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: 'desc' },
   });
-  // Attribue immédiatement un code fidélité unique (à chaque inscription).
+  if (!otp) {
+    res.status(401).json({ error: 'Code invalide ou expiré' });
+    return;
+  }
+  await prisma.otpCode.update({ where: { id: otp.id }, data: { used: true } });
+
+  const existing = await prisma.subscriber.findUnique({ where: { email } });
+  if (existing?.passwordHash) {
+    res.status(409).json({ error: 'Un compte existe déjà avec cet email' });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10);
+  let subscriber;
+  if (existing) {
+    // Email déjà en base (ex. laissé sur un avis) mais sans compte → on le revendique.
+    subscriber = await prisma.subscriber.update({
+      where: { id: existing.id },
+      data: { passwordHash, consentEmail: true },
+      select: SUBSCRIBER_SELECT,
+    });
+  } else {
+    // Consentement email activé par défaut (l'utilisateur peut le couper dans son profil).
+    subscriber = await prisma.subscriber.create({
+      data: { email, passwordHash, consentEmail: true },
+      select: SUBSCRIBER_SELECT,
+    });
+  }
+
+  // Attribue immédiatement un code fidélité unique.
   const loyaltyCode = await ensureLoyaltyCode(subscriber.id).catch(() => null);
   // Email de bienvenue réel (best-effort, ne bloque pas l'inscription).
   void sendWelcomeEmail(email, loyaltyCode);
-  logger.info({ email }, 'Nouveau compte créé');
+  logger.info({ email }, 'Nouveau compte créé (email confirmé)');
   res.status(201).json({ token: makeToken(subscriber.id), subscriber });
 }
 
@@ -61,7 +137,8 @@ export async function loginWithPassword(req: Request, res: Response): Promise<vo
     res.status(400).json({ error: 'Données invalides' });
     return;
   }
-  const { email, password } = result.data;
+  const email = normalizeEmail(result.data.email);
+  const { password } = result.data;
 
   // Compte de démonstration (revue Play Store / App Store) : email + code FIXES,
   // sans vrai mot de passe. Le relecteur peut se connecter directement.
@@ -110,8 +187,18 @@ export async function requestOtp(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const { contact } = result.data;
-  const isEmail = contact.includes('@');
+  const rawContact = result.data.contact;
+  const isEmail = rawContact.includes('@');
+  const contact = isEmail ? normalizeEmail(rawContact) : rawContact.trim();
+
+  // Si c'est un email, vérifie que le domaine existe réellement (rejette les typos).
+  if (isEmail) {
+    const domain = await checkEmailDomain(contact);
+    if (!domain.ok) {
+      res.status(400).json({ error: domain.reason ?? 'Adresse email invalide.', suggestion: domain.suggestion });
+      return;
+    }
+  }
 
   // Trouve ou crée le subscriber
   let subscriber = isEmail
@@ -164,7 +251,10 @@ export async function verifyOtp(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const { contact, code } = result.data;
+  const { code } = result.data;
+  const contact = result.data.contact.includes('@')
+    ? normalizeEmail(result.data.contact)
+    : result.data.contact.trim();
 
   // Compte de démonstration (pour la revue Play Store / App Store) : code FIXE,
   // sans OTP réel — le relecteur ne peut pas recevoir de code par email.

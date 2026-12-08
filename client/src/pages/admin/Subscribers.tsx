@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Mail, Phone, Trash2, ChevronLeft, ChevronRight, Download, Gift, Refrigerator } from 'lucide-react';
+import { Mail, Phone, Trash2, ChevronLeft, ChevronRight, Download, Gift, Refrigerator, Pencil, X, AlertTriangle } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import api from '../../services/api';
 
@@ -52,6 +52,15 @@ export function Subscribers() {
   const [exporting, setExporting] = useState(false);
   const [recap, setRecap] = useState<Recap | null>(null);
   const [deletingFridge, setDeletingFridge] = useState<string | null>(null);
+  // Modale de confirmation pour la suppression de tous les abonnés d'une machine.
+  const [confirmFridge, setConfirmFridge] = useState<FridgeGroup | null>(null);
+  // Modale d'édition d'un abonné (corriger email / téléphone).
+  const [editing, setEditing] = useState<Subscriber | null>(null);
+  const [editEmail, setEditEmail] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editError, setEditError] = useState('');
+  const [editSuggestion, setEditSuggestion] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
 
   async function fetchSubscribers(p: number) {
     setLoading(true);
@@ -75,20 +84,16 @@ export function Subscribers() {
   useEffect(() => { fetchSubscribers(page); }, [page]);
   useEffect(() => { fetchRecap(); }, []);
 
-  async function handleDeleteByFridge(g: FridgeGroup) {
-    const place = g.location ? ` (${g.location})` : '';
-    const first = confirm(
-      `Supprimer DÉFINITIVEMENT les ${g.count} abonné${g.count > 1 ? 's' : ''} de « ${g.frigoName} »${place} ?\n\n` +
-      `Cela efface leurs comptes, leurs points et historique de fidélité, leurs avis et réponses.\n` +
-      `À utiliser quand cette machine change de site (on repart de zéro). Action IRRÉVERSIBLE.`,
-    );
-    if (!first) return;
-    if (!confirm(`Dernière confirmation : supprimer ${g.count} abonné${g.count > 1 ? 's' : ''} ? Impossible à annuler.`)) return;
+  // Confirme réellement la suppression (depuis la modale).
+  async function confirmDeleteByFridge() {
+    if (!confirmFridge) return;
+    const g = confirmFridge;
     setDeletingFridge(g.frigoId);
     try {
       await api.delete(`/admin/subscribers/by-fridge/${g.frigoId}`);
       await Promise.all([fetchRecap(), fetchSubscribers(1)]);
       setPage(1);
+      setConfirmFridge(null);
     } finally {
       setDeletingFridge(null);
     }
@@ -98,6 +103,41 @@ export function Subscribers() {
     if (!confirm('Supprimer cet abonné ?')) return;
     await api.delete(`/admin/subscribers/${id}`);
     await Promise.all([fetchSubscribers(page), fetchRecap()]);
+  }
+
+  function openEdit(s: Subscriber) {
+    setEditing(s);
+    setEditEmail(s.email ?? '');
+    setEditPhone(s.phone ?? '');
+    setEditError('');
+    setEditSuggestion('');
+  }
+
+  async function saveEdit() {
+    if (!editing) return;
+    setEditError('');
+    setEditSuggestion('');
+    const email = editEmail.trim();
+    const phone = editPhone.trim();
+    if (!email && !phone) {
+      setEditError('Un email ou un téléphone est requis.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await api.patch(`/admin/subscribers/${editing.id}`, {
+        email: email || null,
+        phone: phone || null,
+      });
+      await Promise.all([fetchSubscribers(page), fetchRecap()]);
+      setEditing(null);
+    } catch (err: unknown) {
+      const data = (err as { response?: { data?: { error?: string; suggestion?: string } } })?.response?.data;
+      if (data?.suggestion) setEditSuggestion(String(data.suggestion));
+      setEditError(data?.error ?? "Échec de l'enregistrement.");
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   async function handleExport() {
@@ -130,7 +170,7 @@ export function Subscribers() {
                   </p>
                 </div>
                 <button
-                  onClick={() => handleDeleteByFridge(g)}
+                  onClick={() => setConfirmFridge(g)}
                   disabled={deletingFridge === g.frigoId}
                   title="Supprimer tous les abonnés de cette machine (changement de site)"
                   className="flex items-center gap-1.5 border border-red-300 text-red-700 px-2.5 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 disabled:opacity-50 flex-shrink-0"
@@ -239,12 +279,22 @@ export function Subscribers() {
                     {new Date(s.createdAt).toLocaleDateString('fr-FR')}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => handleDelete(s.id)}
-                      className="text-gray-400 hover:text-red-500 transition-colors"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <div className="flex items-center justify-end gap-3">
+                      <button
+                        onClick={() => openEdit(s)}
+                        title="Modifier l'email / le téléphone"
+                        className="text-gray-400 hover:text-blue-500 transition-colors"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(s.id)}
+                        title="Supprimer cet abonné"
+                        className="text-gray-400 hover:text-red-500 transition-colors"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -278,6 +328,121 @@ export function Subscribers() {
           </div>
         )}
       </div>
+
+      {/* Modale de confirmation — suppression de tous les abonnés d'une machine */}
+      {confirmFridge && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => deletingFridge ? null : setConfirmFridge(null)}>
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle size={20} className="text-red-600" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-gray-800">Supprimer tous les abonnés ?</h3>
+                <p className="text-sm text-gray-500 mt-0.5">
+                  Machine « {confirmFridge.frigoName} »{confirmFridge.location ? ` · ${confirmFridge.location}` : ''}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-800 mb-5">
+              <p className="font-medium mb-1">
+                {confirmFridge.count} abonné{confirmFridge.count > 1 ? 's' : ''} seront supprimés définitivement.
+              </p>
+              <p className="text-red-700">
+                Cela efface leurs comptes, leurs points et historique de fidélité, leurs avis et réponses.
+                À utiliser lorsque cette machine change de site (on repart de zéro). <strong>Action irréversible.</strong>
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3">
+              <button
+                onClick={() => setConfirmFridge(null)}
+                disabled={deletingFridge === confirmFridge.frigoId}
+                className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-800 disabled:opacity-50"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={confirmDeleteByFridge}
+                disabled={deletingFridge === confirmFridge.frigoId}
+                className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50 transition-colors"
+              >
+                <Trash2 size={15} />
+                {deletingFridge === confirmFridge.frigoId ? 'Suppression…' : 'Supprimer définitivement'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modale d'édition — corriger l'email / le téléphone d'un abonné */}
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => savingEdit ? null : setEditing(null)}>
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-gray-800">Modifier l'abonné</h3>
+              <button onClick={() => setEditing(null)} className="text-gray-400 hover:text-gray-600">
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1.5">Email</label>
+                <input
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  placeholder="adresse@email.fr"
+                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1.5">Téléphone</label>
+                <input
+                  type="tel"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  placeholder="06 12 34 56 78"
+                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+
+              {editSuggestion && (
+                <button
+                  type="button"
+                  onClick={() => { setEditEmail(editSuggestion); setEditSuggestion(''); setEditError(''); }}
+                  className="w-full text-left text-sm rounded-lg px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200"
+                >
+                  Vouliez-vous dire <strong>{editSuggestion}</strong> ? <span className="underline">Utiliser</span>
+                </button>
+              )}
+
+              {editError && (
+                <p className="text-sm rounded-lg px-3 py-2 bg-red-50 text-red-700 border border-red-200">{editError}</p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-3 mt-5">
+              <button
+                onClick={() => setEditing(null)}
+                disabled={savingEdit}
+                className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-800 disabled:opacity-50"
+              >
+                Annuler
+              </button>
+              <button
+                onClick={saveEdit}
+                disabled={savingEdit}
+                className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:opacity-50 transition-colors"
+              >
+                {savingEdit ? 'Enregistrement…' : 'Enregistrer'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   );
 }

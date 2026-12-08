@@ -4,6 +4,7 @@ import { prisma } from '../utils/prisma';
 import { getFridgeMeta } from '../services/fridges';
 import { getCompanyInfo, setCompanyInfo } from '../services/settings.service';
 import { sendReceiptEmail } from '../services/email.service';
+import { normalizeEmail } from '../services/emailValidation.service';
 
 // ── Public / borne : envoi du reçu ───────────────────────────────────────────
 
@@ -30,7 +31,8 @@ export async function sendReceipt(req: Request, res: Response): Promise<void> {
     res.status(400).json({ error: 'Requête invalide' });
     return;
   }
-  const { email, loyaltyCode, items, soldAt } = parsed.data;
+  const { loyaltyCode, items, soldAt } = parsed.data;
+  const email = parsed.data.email ? normalizeEmail(parsed.data.email) : undefined;
 
   // Destinataire : email du compte fidélité si code fourni, sinon l'email saisi.
   let to = email ?? null;

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../utils/prisma';
+import { checkEmailDomain, normalizeEmail } from '../services/emailValidation.service';
 
 const subscribeSchema = z.object({
   email: z.string().email().optional(),
@@ -19,10 +20,18 @@ export async function subscribe(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const { email, phone, consent_email, consent_push } = result.data;
+  const { phone, consent_email, consent_push } = result.data;
+  const email = result.data.email ? normalizeEmail(result.data.email) : undefined;
 
   // Vérifie si l'email existe déjà
   if (email) {
+    // Le domaine peut-il recevoir des emails ? (rejette les domaines inexistants)
+    const domain = await checkEmailDomain(email);
+    if (!domain.ok) {
+      res.status(400).json({ error: domain.reason ?? 'Adresse email invalide.', suggestion: domain.suggestion });
+      return;
+    }
+
     const existing = await prisma.subscriber.findUnique({ where: { email } });
     if (existing) {
       // Met à jour les consentements si déjà inscrit
@@ -113,6 +122,70 @@ export async function deleteSubscriber(req: Request, res: Response): Promise<voi
   const id = req.params['id'] as string;
   await deleteSubscribersByIds([id]);
   res.status(204).send();
+}
+
+// PATCH /api/v1/admin/subscribers/:id — corriger l'email / le téléphone d'un abonné.
+// Sert notamment à corriger une adresse saisie avec une faute de frappe.
+const updateSubscriberSchema = z.object({
+  email: z.string().email('Adresse email invalide').nullable().optional(),
+  phone: z.string().min(6, 'Téléphone trop court').nullable().optional(),
+}).refine((d) => d.email !== undefined || d.phone !== undefined, {
+  message: 'Rien à modifier',
+});
+
+export async function updateSubscriber(req: Request, res: Response): Promise<void> {
+  const id = req.params['id'] as string;
+  const result = updateSubscriberSchema.safeParse(req.body);
+  if (!result.success) {
+    res.status(400).json({ error: result.error.errors[0]?.message ?? 'Données invalides' });
+    return;
+  }
+
+  const current = await prisma.subscriber.findUnique({ where: { id } });
+  if (!current) {
+    res.status(404).json({ error: 'Abonné introuvable' });
+    return;
+  }
+
+  const data: { email?: string | null; phone?: string | null } = {};
+
+  if (result.data.email !== undefined) {
+    const email = result.data.email ? normalizeEmail(result.data.email) : null;
+    if (email) {
+      // Vérifie que le domaine existe réellement.
+      const domain = await checkEmailDomain(email);
+      if (!domain.ok) {
+        res.status(400).json({ error: domain.reason ?? 'Adresse email invalide.', suggestion: domain.suggestion });
+        return;
+      }
+      // Email déjà pris par un autre abonné ?
+      const clash = await prisma.subscriber.findUnique({ where: { email } });
+      if (clash && clash.id !== id) {
+        res.status(409).json({ error: 'Cet email est déjà utilisé par un autre abonné.' });
+        return;
+      }
+    }
+    data.email = email;
+  }
+
+  if (result.data.phone !== undefined) {
+    data.phone = result.data.phone ? result.data.phone.trim() : null;
+  }
+
+  // Au moins un email ou un téléphone doit rester.
+  const nextEmail = data.email !== undefined ? data.email : current.email;
+  const nextPhone = data.phone !== undefined ? data.phone : current.phone;
+  if (!nextEmail && !nextPhone) {
+    res.status(400).json({ error: 'Un email ou un téléphone est requis.' });
+    return;
+  }
+
+  const updated = await prisma.subscriber.update({
+    where: { id },
+    data,
+    select: { id: true, email: true, phone: true, consentEmail: true, consentPush: true },
+  });
+  res.json({ subscriber: updated });
 }
 
 // GET /api/v1/admin/subscribers/by-fridge — récap du nombre d'abonnés par machine
