@@ -344,6 +344,60 @@ export async function sendFridgeOfflineEmail(
   });
 }
 
+/** Analyse IA quotidienne : synthèse + promos et ajustements de stock PROPOSÉS.
+ *  Rien n'est appliqué — l'admin décide depuis la page Recommandations. */
+export async function sendAiAnalysisEmail(
+  to: string,
+  data: {
+    generatedAt?: string;
+    summary?: string;
+    promos: { dishName: string; frigoName: string; suggestedPercent: number; price: number; promoPrice: number; daysLeft: number | null; reason: string }[];
+    stocking: { dishName: string; frigoName: string; action: string; recommendedQuantity: number | null; quantity: number; reason: string }[];
+  },
+): Promise<boolean> {
+  const appUrl = (process.env['APP_URL'] || 'https://app.friggo.fr').replace(/\/$/, '');
+  const actionLabel: Record<string, string> = {
+    augmenter: 'Augmenter', reduire: 'Réduire', retirer: 'Retirer', surveiller: 'Surveiller',
+  };
+
+  const promoRows = data.promos.length
+    ? data.promos
+        .map((p) => `<div style="padding:10px 0;border-bottom:1px solid #f3f4f6">
+            <div style="font-size:14px"><b style="color:#111827">${p.dishName}</b> <span style="color:#9ca3af">· ${p.frigoName}</span>
+              <span style="float:right;color:#7c3aed;font-weight:800">-${p.suggestedPercent}%</span></div>
+            <div style="font-size:12px;color:#6b7280;margin-top:2px">
+              ${eur(Math.round(p.price * 100))} → <b style="color:#319966">${eur(Math.round(p.promoPrice * 100))}</b>${p.daysLeft != null ? ` · DLC ${p.daysLeft < 0 ? 'dépassée' : 'J-' + p.daysLeft}` : ''}
+            </div>
+            <div style="font-size:12px;color:#6b7280;margin-top:3px">${p.reason}</div>
+          </div>`)
+        .join('')
+    : `<p style="color:#9ca3af;font-size:13px">Aucune promotion proposée.</p>`;
+
+  const stockRows = data.stocking.length
+    ? data.stocking
+        .map((s) => `<div style="padding:10px 0;border-bottom:1px solid #f3f4f6">
+            <div style="font-size:14px"><b style="color:#111827">${s.dishName}</b> <span style="color:#9ca3af">· ${s.frigoName}</span>
+              <span style="float:right;color:#374151;font-weight:700">${actionLabel[s.action] ?? s.action}</span></div>
+            <div style="font-size:12px;color:#6b7280;margin-top:2px">Stock : ${s.quantity}${s.recommendedQuantity != null ? ` · conseillé : ${s.recommendedQuantity}` : ''}</div>
+            <div style="font-size:12px;color:#6b7280;margin-top:3px">${s.reason}</div>
+          </div>`)
+        .join('')
+    : `<p style="color:#9ca3af;font-size:13px">Aucun ajustement de stock proposé.</p>`;
+
+  const body = `
+    ${data.summary ? `<p style="color:#374151;font-size:14px;line-height:1.6;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px;padding:12px 14px">${data.summary}</p>` : ''}
+    <p style="margin:18px 0 6px;font-size:12px;font-weight:800;color:#7c3aed;text-transform:uppercase;letter-spacing:.04em">Promotions proposées</p>
+    ${promoRows}
+    <p style="margin:18px 0 6px;font-size:12px;font-weight:800;color:#374151;text-transform:uppercase;letter-spacing:.04em">Ajustements de stock proposés</p>
+    ${stockRows}
+    <p style="color:#9ca3af;font-size:12px;margin:16px 0 6px">Ce sont des propositions de l'IA — rien n'est appliqué. Validez les actions utiles depuis l'admin.</p>
+    <div style="margin:4px 0"><a href="${appUrl}/admin/recommandations" style="display:inline-block;background:${BRAND};color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:10px 20px;border-radius:10px">Ouvrir les recommandations</a></div>`;
+
+  const html = layout('Analyse IA du matin 🤖', body);
+  const nb = data.promos.length + data.stocking.length;
+  return sendEmail({ to, subject: `Friggo — analyse IA du jour (${nb} proposition${nb > 1 ? 's' : ''})`, html });
+}
+
 /** Email de bienvenue à l'inscription (avec le code fidélité). */
 export async function sendWelcomeEmail(to: string, loyaltyCode?: string | null): Promise<boolean> {
   const loyalty = loyaltyCode

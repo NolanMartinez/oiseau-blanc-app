@@ -1,5 +1,6 @@
 import { prisma } from '../utils/prisma';
 import { logger } from '../utils/logger';
+import { sendAiAnalysisEmail } from './email.service';
 
 // Analyse IA des stocks : Claude (claude-opus-5-5) reçoit les données agrégées par
 // (frigo, plat) — ventes BORNE + APP, stock, DLC, prix/marge, note — et propose :
@@ -268,7 +269,7 @@ export async function runAiAnalysis(): Promise<AiAnalysisResult> {
     })
     .filter((v): v is NonNullable<typeof v> => v !== null);
 
-  return {
+  const result: AiAnalysisResult = {
     available: true,
     model: MODEL,
     generatedAt: new Date().toISOString(),
@@ -276,4 +277,57 @@ export async function runAiAnalysis(): Promise<AiAnalysisResult> {
     promos,
     stocking,
   };
+  lastAnalysis = result; // cache en mémoire → la page l'affiche sans rappel payant
+  return result;
+}
+
+// ─── Cache en mémoire de la dernière analyse réussie ────────────────────────
+// Permet d'afficher l'analyse du matin sur la page sans relancer un appel payant.
+// (Perdu au redémarrage du serveur — le job du matin le repeuple.)
+let lastAnalysis: AiAnalysisResult | null = null;
+
+export function getLastAnalysis(): AiAnalysisResult | null {
+  return lastAnalysis;
+}
+
+// ─── Analyse automatique chaque matin à 05:00 (email aux admins) ────────────
+async function analysisRecipients(): Promise<string[]> {
+  const env = process.env['AI_ANALYSIS_TO'] || process.env['DAILY_REPORT_TO'];
+  if (env) return env.split(',').map((s) => s.trim()).filter(Boolean);
+  const admins = await prisma.admin.findMany({ where: { role: 'SUPER_ADMIN' }, select: { email: true } });
+  return admins.map((a) => a.email).filter(Boolean);
+}
+
+export async function runDailyAiAnalysis(): Promise<void> {
+  const result = await runAiAnalysis();
+  if (!result.available) {
+    logger.warn({ error: result.error }, 'Analyse IA du matin : indisponible (clé API ?)');
+    return;
+  }
+  const recipients = await analysisRecipients();
+  if (recipients.length === 0) {
+    logger.warn('Analyse IA du matin : aucun destinataire (SUPER_ADMIN / AI_ANALYSIS_TO)');
+    return;
+  }
+  const promos = (result.promos ?? []) as Parameters<typeof sendAiAnalysisEmail>[1]['promos'];
+  const stocking = (result.stocking ?? []) as Parameters<typeof sendAiAnalysisEmail>[1]['stocking'];
+  for (const to of recipients) {
+    await sendAiAnalysisEmail(to, { generatedAt: result.generatedAt, summary: result.summary, promos, stocking });
+  }
+  logger.info({ promos: promos.length, stocking: stocking.length, recipients: recipients.length }, 'Analyse IA du matin envoyée');
+}
+
+/** Planifie l'analyse IA à 05:00 chaque matin, puis se reprogramme. */
+export function scheduleDailyAiAnalysis(): void {
+  const schedule = () => {
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 5, 0, 0, 0);
+    if (next <= now) next.setDate(next.getDate() + 1);
+    setTimeout(() => {
+      runDailyAiAnalysis().catch((e) => logger.error({ err: e instanceof Error ? e.message : e }, 'Analyse IA du matin : échec'));
+      schedule();
+    }, next.getTime() - now.getTime());
+    logger.info({ next: next.toISOString() }, 'Analyse IA du matin planifiée (05:00)');
+  };
+  schedule();
 }

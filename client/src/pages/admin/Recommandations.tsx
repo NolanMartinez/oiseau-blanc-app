@@ -316,6 +316,13 @@ export function Recommandations() {
     api.get('/admin/frigos').then((res) => setFridges(res.data.fridges ?? [])).catch(() => {});
   }, []);
 
+  // Charge l'analyse IA en cache (celle du matin à 05:00) — gratuit, aucun appel IA.
+  useEffect(() => {
+    api.get('/admin/recommendations/ai/last')
+      .then((res) => { if (res.data?.available) setAi(res.data); })
+      .catch(() => {});
+  }, []);
+
   function handleIgnore(stockId: string) {
     setIgnored((prev) => new Set(prev).add(stockId));
   }

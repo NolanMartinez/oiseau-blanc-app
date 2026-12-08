@@ -36,11 +36,13 @@ import loyaltyAdminRoutes from './routes/loyalty.admin.routes';
 import companyAdminRoutes from './routes/company.admin.routes';
 import { scheduleDailyReport } from './services/dailyReport.service';
 import { scheduleOfflineCheck } from './services/fridgeMonitor';
+import { scheduleDailyAiAnalysis } from './services/aiAnalysis.service';
 
 initVapid();
 initEmail();
 scheduleDailyReport();
 scheduleOfflineCheck();
+scheduleDailyAiAnalysis();
 
 const app = express();
 const PORT = process.env.PORT ?? 3001;
