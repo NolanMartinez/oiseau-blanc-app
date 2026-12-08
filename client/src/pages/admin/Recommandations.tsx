@@ -7,6 +7,8 @@ import {
   Tag,
   AlertTriangle,
   Sliders,
+  Sparkles,
+  Trash2,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { StockModal } from '../../components/admin/StockModal';
@@ -222,6 +224,58 @@ function AdviceCard({ advice, onAdjust }: { advice: StockAdvice; onAdjust: (a: S
   );
 }
 
+// ─── Analyse IA (Claude) ────────────────────────────────────────────────────────
+
+interface AiPromo {
+  stockId: string;
+  frigoId: string;
+  frigoName: string;
+  dishId: string;
+  dishName: string;
+  price: number;
+  quantity: number;
+  expiryDate: string | null;
+  daysLeft: number | null;
+  currentPromoPercent: number | null;
+  suggestedPercent: number;
+  promoPrice: number;
+  reason: string;
+}
+
+interface AiStocking {
+  stockId: string;
+  frigoId: string;
+  frigoName: string;
+  dishId: string;
+  dishName: string;
+  quantity: number;
+  expiryDate: string | null;
+  salesPerWeek: number;
+  action: 'augmenter' | 'reduire' | 'retirer' | 'surveiller';
+  recommendedQuantity: number | null;
+  reason: string;
+}
+
+interface AiResult {
+  available: boolean;
+  error?: string;
+  model?: string;
+  generatedAt?: string;
+  summary?: string;
+  promos?: AiPromo[];
+  stocking?: AiStocking[];
+}
+
+const AI_ACTION_STYLE: Record<
+  AiStocking['action'],
+  { label: string; icon: typeof TrendingUp; cls: string }
+> = {
+  augmenter: { label: 'Augmenter', icon: TrendingUp, cls: 'text-green-700 bg-green-50' },
+  reduire: { label: 'Réduire', icon: TrendingDown, cls: 'text-orange-700 bg-orange-50' },
+  retirer: { label: 'Retirer', icon: Trash2, cls: 'text-red-700 bg-red-50' },
+  surveiller: { label: 'À surveiller', icon: Eye, cls: 'text-gray-600 bg-gray-100' },
+};
+
 // ─── Page principale ──────────────────────────────────────────────────────────
 
 interface AdjustModalState {
@@ -240,6 +294,9 @@ export function Recommandations() {
   const [adjust, setAdjust] = useState<AdjustModalState | null>(null);
   const [fridges, setFridges] = useState<FridgeOption[]>([]);
   const [frigoId, setFrigoId] = useState('');
+  const [ai, setAi] = useState<AiResult | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiBusy, setAiBusy] = useState<string | null>(null);
 
   async function fetchRecommendations() {
     setLoading(true);
@@ -273,6 +330,53 @@ export function Recommandations() {
     });
   }
 
+  // ─── Analyse IA : l'IA PROPOSE, l'admin applique manuellement ───────────────
+  async function runAiAnalysis() {
+    setAiLoading(true);
+    try {
+      const res = await api.post('/admin/recommendations/ai');
+      setAi(res.data);
+    } catch {
+      setAi({ available: false, error: "Échec de l'analyse IA." });
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
+  // Applique une promo PROPOSÉE par l'IA (action explicite de l'admin).
+  async function applyAiPromo(p: AiPromo) {
+    setAiBusy(p.stockId);
+    try {
+      await api.patch(`/admin/stock/${p.stockId}`, { promoPercent: p.suggestedPercent });
+      await fetchRecommendations();
+      setAi((prev) => (prev ? { ...prev, promos: prev.promos?.filter((x) => x.stockId !== p.stockId) } : prev));
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
+  function adjustAiStock(s: AiStocking) {
+    setAdjust({
+      frigoId: s.frigoId,
+      frigoName: s.frigoName,
+      fixedDish: { id: s.dishId, name: s.dishName },
+      initialQuantity: s.recommendedQuantity ?? s.quantity,
+      initialExpiryDate: s.expiryDate,
+    });
+  }
+
+  async function removeAiStock(s: AiStocking) {
+    if (!confirm(`Retirer « ${s.dishName} » du ${s.frigoName} ?`)) return;
+    setAiBusy(s.stockId);
+    try {
+      await api.delete(`/admin/stock/${s.stockId}`);
+      await fetchRecommendations();
+      setAi((prev) => (prev ? { ...prev, stocking: prev.stocking?.filter((x) => x.stockId !== s.stockId) } : prev));
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
   const visiblePromos = promos.filter(
     (p) => !ignored.has(p.stockId) && (!frigoId || p.frigoId === frigoId),
   );
@@ -280,6 +384,148 @@ export function Recommandations() {
 
   return (
     <AdminLayout title="Recommandations">
+      {/* ─── Analyse IA : l'IA propose, l'admin applique ─────────────────── */}
+      <section className="mb-8">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-2">
+            <Sparkles size={16} className="text-purple-600" />
+            <h3 className="text-sm font-semibold text-gray-700">Analyse IA</h3>
+          </div>
+          <button
+            onClick={runAiAnalysis}
+            disabled={aiLoading}
+            className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
+          >
+            <Sparkles size={14} />
+            {aiLoading ? 'Analyse en cours…' : ai ? "Relancer l'analyse" : "Analyser avec l'IA"}
+          </button>
+        </div>
+
+        {aiLoading && (
+          <p className="text-sm text-gray-400 bg-white border border-gray-200 rounded-xl p-6 text-center">
+            L'IA analyse les ventes (borne + app), les stocks et les DLC… (quelques secondes)
+          </p>
+        )}
+
+        {!aiLoading && ai && !ai.available && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+            {ai.error ?? 'Analyse indisponible.'}
+          </div>
+        )}
+
+        {!aiLoading && ai && ai.available && (
+          <div className="space-y-4">
+            {ai.summary && (
+              <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
+                <p className="text-sm text-gray-700 whitespace-pre-line">{ai.summary}</p>
+                <p className="text-[11px] text-gray-400 mt-2">
+                  Propositions de l'IA — rien n'est appliqué automatiquement.
+                  {ai.generatedAt && ` · ${new Date(ai.generatedAt).toLocaleString('fr-FR')}`}
+                </p>
+              </div>
+            )}
+
+            {ai.promos && ai.promos.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                  Promotions proposées
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {ai.promos.map((p) => (
+                    <div key={p.stockId} className="rounded-xl border border-gray-200 bg-white p-4">
+                      <div className="flex items-start justify-between gap-2 mb-1">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-gray-800 truncate">{p.dishName}</p>
+                          <p className="text-xs text-gray-400">{p.frigoName}</p>
+                        </div>
+                        <span className="text-xs font-bold text-white bg-purple-600 px-2 py-0.5 rounded-full flex-shrink-0">
+                          -{p.suggestedPercent}%
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-600 mb-2">{p.reason}</p>
+                      <div className="flex items-center gap-2 mb-3 flex-wrap">
+                        <span className="text-gray-400 line-through text-sm">{p.price.toFixed(2)} €</span>
+                        <span className="text-green-700 font-bold">{p.promoPrice.toFixed(2)} €</span>
+                        <span className="text-xs text-gray-400">
+                          · {p.quantity} en stock
+                          {p.daysLeft != null && ` · DLC ${p.daysLeft < 0 ? 'dépassée' : `J-${p.daysLeft}`}`}
+                        </span>
+                      </div>
+                      <button
+                        onClick={() => applyAiPromo(p)}
+                        disabled={aiBusy === p.stockId}
+                        className="w-full px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-medium rounded-lg transition-colors"
+                      >
+                        {aiBusy === p.stockId ? 'Application…' : `Appliquer -${p.suggestedPercent}%`}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {ai.stocking && ai.stocking.length > 0 && (
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                  Ajustements de stock proposés
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {ai.stocking.map((s) => {
+                    const style = AI_ACTION_STYLE[s.action];
+                    const Icon = style.icon;
+                    return (
+                      <div key={s.stockId} className="rounded-xl border border-gray-200 bg-white p-4">
+                        <div className="flex items-start justify-between gap-2 mb-1">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-gray-800 truncate">{s.dishName}</p>
+                            <p className="text-xs text-gray-400">{s.frigoName}</p>
+                          </div>
+                          <span className={`flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0 ${style.cls}`}>
+                            <Icon size={12} />
+                            {style.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-gray-600 mb-2">{s.reason}</p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs text-gray-400">
+                            Stock : {s.quantity}
+                            {s.recommendedQuantity != null && ` · conseillé : ${s.recommendedQuantity}`}
+                            {` · ~${s.salesPerWeek}/sem`}
+                          </p>
+                          {s.action === 'retirer' ? (
+                            <button
+                              onClick={() => removeAiStock(s)}
+                              disabled={aiBusy === s.stockId}
+                              className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-medium rounded-lg transition-colors flex-shrink-0"
+                            >
+                              Retirer
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => adjustAiStock(s)}
+                              className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg transition-colors flex-shrink-0"
+                            >
+                              <Sliders size={14} />
+                              Ajuster
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {(!ai.promos || ai.promos.length === 0) && (!ai.stocking || ai.stocking.length === 0) && (
+              <p className="text-sm text-gray-400 bg-white border border-gray-200 rounded-xl p-6 text-center">
+                L'IA ne propose aucune action pour le moment.
+              </p>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* Filtre par site (machine) — même logique que la page Comptabilité. */}
       <div className="bg-white rounded-xl border border-gray-200 p-5 mb-6 max-w-3xl">
         <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Machine</p>

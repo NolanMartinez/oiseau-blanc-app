@@ -1,0 +1,279 @@
+import { prisma } from '../utils/prisma';
+import { logger } from '../utils/logger';
+
+// Analyse IA des stocks : Claude (claude-opus-5-5) reçoit les données agrégées par
+// (frigo, plat) — ventes BORNE + APP, stock, DLC, prix/marge, note — et propose :
+//  • des promotions (avec % + raison) pour écouler avant péremption, en tenant
+//    compte de la probabilité d'écoulement (vitesse de vente × jours restants),
+//  • des ajustements de stock par frigo (augmenter / réduire), en comparant les
+//    frigos entre eux.
+// Les décisions viennent du modèle, mais on les RÉ-ANCRE sur les vrais stockId
+// (anti-hallucination) et on enrichit avec les données réelles pour garder les
+// actions « Appliquer » côté admin.
+
+const WINDOW_DAYS = 21; // fenêtre d'analyse de la vitesse de vente
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MODEL = 'claude-opus-5-5';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+interface StockInfo {
+  stockId: string;
+  frigoId: string;
+  frigoName: string;
+  location: string | null;
+  dishId: string;
+  dishName: string;
+  category: string;
+  price: number;
+  costPrice: number | null;
+  quantity: number;
+  currentPromoPercent: number | null;
+  expiryDate: Date | null;
+  daysLeft: number | null;
+  salesPerWeek: number;
+  salesCount: number; // sur la fenêtre
+  ratingAvg: number | null;
+  ratingCount: number;
+}
+
+// Agrège toutes les données utiles par (frigo, plat).
+async function buildStockInfos(): Promise<StockInfo[]> {
+  const now = new Date();
+  const since = new Date(now.getTime() - WINDOW_DAYS * DAY_MS);
+
+  const [fridges, stocks, sales, purchases, ratings] = await Promise.all([
+    prisma.fridge.findMany({ select: { id: true, name: true, location: true } }),
+    prisma.fridgeStock.findMany({
+      include: {
+        dish: { select: { id: true, name: true, category: true, price: true, costPrice: true, isActive: true } },
+      },
+    }),
+    // Ventes borne (table `ventes`) — le canal principal.
+    prisma.sale.groupBy({ by: ['frigoId', 'dishId'], where: { soldAt: { gte: since } }, _count: { _all: true } }),
+    // Achats via l'app (table `achats`).
+    prisma.purchase.groupBy({ by: ['frigoId', 'dishId'], where: { purchasedAt: { gte: since } }, _count: { _all: true } }),
+    prisma.review.groupBy({ by: ['dishId'], _avg: { rating: true }, _count: { rating: true } }),
+  ]);
+
+  const fridgeById = new Map(fridges.map((f) => [f.id, f]));
+  const ratingByDish = new Map(ratings.map((r) => [r.dishId, r]));
+  // Ventes = borne + app, fusionnées par (frigo, plat).
+  const salesMap = new Map<string, number>();
+  for (const s of sales) salesMap.set(`${s.frigoId}|${s.dishId}`, (salesMap.get(`${s.frigoId}|${s.dishId}`) ?? 0) + s._count._all);
+  for (const p of purchases) salesMap.set(`${p.frigoId}|${p.dishId}`, (salesMap.get(`${p.frigoId}|${p.dishId}`) ?? 0) + p._count._all);
+
+  const todayStr = now.toISOString().slice(0, 10);
+
+  return stocks
+    .filter((s) => s.dish.isActive)
+    .map((s) => {
+      const f = fridgeById.get(s.frigoId);
+      const count = salesMap.get(`${s.frigoId}|${s.dish.id}`) ?? 0;
+      const rating = ratingByDish.get(s.dish.id);
+      let daysLeft: number | null = null;
+      if (s.expiryDate) {
+        const expiryStr = s.expiryDate.toISOString().slice(0, 10);
+        daysLeft = Math.round((Date.parse(expiryStr) - Date.parse(todayStr)) / DAY_MS);
+      }
+      return {
+        stockId: s.id,
+        frigoId: s.frigoId,
+        frigoName: f?.name ?? s.frigoId,
+        location: f?.location ?? null,
+        dishId: s.dish.id,
+        dishName: s.dish.name,
+        category: s.dish.category,
+        price: s.dish.price,
+        costPrice: s.dish.costPrice,
+        quantity: s.quantity,
+        currentPromoPercent: s.promoPercent,
+        expiryDate: s.expiryDate,
+        daysLeft,
+        salesPerWeek: round2((count / WINDOW_DAYS) * 7),
+        salesCount: count,
+        ratingAvg: rating && rating._avg.rating != null ? Math.round(rating._avg.rating * 10) / 10 : null,
+        ratingCount: rating?._count.rating ?? 0,
+      };
+    });
+}
+
+// Données compactes envoyées au modèle (clés courtes = moins de tokens).
+function toModelRow(s: StockInfo) {
+  return {
+    id: s.stockId,
+    frigo: s.frigoName,
+    plat: s.dishName,
+    cat: s.category,
+    prix: s.price,
+    cout: s.costPrice,
+    stock: s.quantity,
+    promo: s.currentPromoPercent,
+    joursAvantDLC: s.daysLeft,
+    ventesParSemaine: s.salesPerWeek,
+    ventes21j: s.salesCount,
+    note: s.ratingAvg,
+    nbAvis: s.ratingCount,
+  };
+}
+
+const SYSTEM_PROMPT = `Tu es analyste pour "Friggo", un réseau de frigos connectés d'un traiteur (plats frais à emporter). Tu reçois les données agrégées par couple (frigo, plat).
+
+Ton rôle : proposer des décisions concrètes et chiffrées, en français, basées UNIQUEMENT sur les données fournies (n'invente aucun plat, frigo ou chiffre).
+
+1) PROMOTIONS : repère les plats à risque d'invendu AVANT leur DLC. Raisonne sur la PROBABILITÉ D'ÉCOULEMENT = ventesParSemaine rapportée aux joursAvantDLC, comparée au stock. Si le plat va s'écouler tout seul, ne propose PAS de promo. Sinon propose un pourcentage de remise adapté (plus fort si la DLC est proche et le surplus important). Ignore les plats déjà en promo (promo non nul) sauf si clairement insuffisant. N'applique pas de promo à un plat périmé (joursAvantDLC < 0) : il faut le retirer.
+
+2) STOCK : pour chaque frigo, conseille d'augmenter le stock des plats qui se vendent vite (ruptures probables) et de réduire ceux qui se vendent peu ou pas. Compare les frigos : si un plat cartonne dans un frigo et stagne dans un autre, dis-le. Donne une quantité conseillée réaliste.
+
+Priorise : ne remonte que les actions utiles (pas de "tout va bien" ligne par ligne). Sois concis.
+
+Réponds UNIQUEMENT avec un objet JSON valide (aucun texte autour, pas de bloc markdown) selon ce schéma exact :
+{
+  "summary": "2 à 4 phrases de synthèse de la situation et des priorités",
+  "promos": [ { "id": "<id du stock>", "percent": <entier 1-80>, "reason": "<pourquoi, avec les chiffres>" } ],
+  "stocking": [ { "id": "<id du stock>", "action": "augmenter"|"reduire"|"retirer"|"surveiller", "recommendedQuantity": <entier ou null>, "reason": "<pourquoi, avec les chiffres>" } ]
+}`;
+
+interface AiItem {
+  id?: unknown;
+  percent?: unknown;
+  action?: unknown;
+  recommendedQuantity?: unknown;
+  reason?: unknown;
+}
+
+function extractJson(text: string): unknown {
+  const trimmed = text.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  const start = trimmed.indexOf('{');
+  const end = trimmed.lastIndexOf('}');
+  if (start === -1 || end === -1) throw new Error('Pas de JSON dans la réponse IA');
+  return JSON.parse(trimmed.slice(start, end + 1));
+}
+
+export interface AiAnalysisResult {
+  available: boolean;
+  error?: string;
+  model?: string;
+  generatedAt?: string;
+  summary?: string;
+  promos?: unknown[];
+  stocking?: unknown[];
+}
+
+export async function runAiAnalysis(): Promise<AiAnalysisResult> {
+  const apiKey = process.env['ANTHROPIC_API_KEY'];
+  if (!apiKey) {
+    return { available: false, error: 'ANTHROPIC_API_KEY non configurée sur le serveur.' };
+  }
+
+  const infos = await buildStockInfos();
+  if (infos.length === 0) {
+    return { available: true, model: MODEL, generatedAt: new Date().toISOString(), summary: 'Aucun stock à analyser.', promos: [], stocking: [] };
+  }
+  const byId = new Map(infos.map((s) => [s.stockId, s]));
+
+  const userContent =
+    `Fenêtre d'analyse des ventes : ${WINDOW_DAYS} derniers jours. Date du jour : ${new Date().toISOString().slice(0, 10)}.\n\n` +
+    `Données (1 ligne par couple frigo/plat) :\n` +
+    JSON.stringify(infos.map(toModelRow));
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 90_000);
+  let data: { content?: { type: string; text?: string }[] };
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+        'content-type': 'application/json',
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: 8000,
+        system: SYSTEM_PROMPT,
+        messages: [{ role: 'user', content: userContent }],
+      }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      logger.error({ status: res.status, body: body.slice(0, 500) }, 'Analyse IA : erreur API Claude');
+      return { available: false, error: `Erreur API IA (${res.status}).` };
+    }
+    data = (await res.json()) as typeof data;
+  } catch (e) {
+    logger.error({ err: e instanceof Error ? e.message : e }, 'Analyse IA : appel échoué');
+    return { available: false, error: "Impossible de contacter l'IA (délai dépassé ?)." };
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const text = (data.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+  let parsed: { summary?: unknown; promos?: unknown; stocking?: unknown };
+  try {
+    parsed = extractJson(text) as typeof parsed;
+  } catch (e) {
+    logger.error({ err: e instanceof Error ? e.message : e, text: text.slice(0, 500) }, 'Analyse IA : JSON illisible');
+    return { available: false, error: "Réponse de l'IA illisible." };
+  }
+
+  // Ré-ancrage sur les vrais stocks + enrichissement (anti-hallucination).
+  const promos = (Array.isArray(parsed.promos) ? parsed.promos : [])
+    .map((raw) => {
+      const item = raw as AiItem;
+      const s = typeof item.id === 'string' ? byId.get(item.id) : undefined;
+      if (!s) return null;
+      const percent = Math.max(1, Math.min(80, Math.round(Number(item.percent) || 0)));
+      if (!percent) return null;
+      return {
+        stockId: s.stockId,
+        frigoId: s.frigoId,
+        frigoName: s.frigoName,
+        dishId: s.dishId,
+        dishName: s.dishName,
+        price: s.price,
+        quantity: s.quantity,
+        expiryDate: s.expiryDate,
+        daysLeft: s.daysLeft,
+        currentPromoPercent: s.currentPromoPercent,
+        suggestedPercent: percent,
+        promoPrice: round2(s.price * (1 - percent / 100)),
+        reason: typeof item.reason === 'string' ? item.reason : '',
+      };
+    })
+    .filter((v): v is NonNullable<typeof v> => v !== null);
+
+  const allowedActions = new Set(['augmenter', 'reduire', 'retirer', 'surveiller']);
+  const stocking = (Array.isArray(parsed.stocking) ? parsed.stocking : [])
+    .map((raw) => {
+      const item = raw as AiItem;
+      const s = typeof item.id === 'string' ? byId.get(item.id) : undefined;
+      if (!s) return null;
+      const action = typeof item.action === 'string' && allowedActions.has(item.action) ? item.action : 'surveiller';
+      const recQ = item.recommendedQuantity == null ? null : Math.max(0, Math.round(Number(item.recommendedQuantity) || 0));
+      return {
+        stockId: s.stockId,
+        frigoId: s.frigoId,
+        frigoName: s.frigoName,
+        dishId: s.dishId,
+        dishName: s.dishName,
+        quantity: s.quantity,
+        expiryDate: s.expiryDate,
+        salesPerWeek: s.salesPerWeek,
+        action,
+        recommendedQuantity: recQ,
+        reason: typeof item.reason === 'string' ? item.reason : '',
+      };
+    })
+    .filter((v): v is NonNullable<typeof v> => v !== null);
+
+  return {
+    available: true,
+    model: MODEL,
+    generatedAt: new Date().toISOString(),
+    summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+    promos,
+    stocking,
+  };
+}
