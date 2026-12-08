@@ -393,7 +393,7 @@ export async function sendAiAnalysisEmail(
     <p style="color:#9ca3af;font-size:12px;margin:16px 0 6px">Ce sont des propositions de l'IA — rien n'est appliqué. Validez les actions utiles depuis l'admin.</p>
     <div style="margin:4px 0"><a href="${appUrl}/admin/recommandations" style="display:inline-block;background:${BRAND};color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:10px 20px;border-radius:10px">Ouvrir les recommandations</a></div>`;
 
-  const html = layout('Analyse IA du matin 🤖', body);
+  const html = layout('Analyse IA quotidienne 🤖', body);
   const nb = data.promos.length + data.stocking.length;
   return sendEmail({ to, subject: `Friggo — analyse IA du jour (${nb} proposition${nb > 1 ? 's' : ''})`, html });
 }

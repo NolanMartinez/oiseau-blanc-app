@@ -433,8 +433,8 @@ export function Recommandations() {
 
         {!ai && (
           <p className="text-sm text-gray-400 bg-white border border-gray-200 rounded-xl p-6 text-center">
-            L'analyse automatique s'exécute chaque matin à 5h : les propositions de promotions et
-            d'ajustements de stock s'affichent ici et sont envoyées par email aux administrateurs.
+            L'analyse automatique s'exécute chaque jour à {String(aiHour).padStart(2, '0')}h : les propositions de
+            promotions et d'ajustements de stock s'affichent ici et sont envoyées par email aux administrateurs.
           </p>
         )}
 
