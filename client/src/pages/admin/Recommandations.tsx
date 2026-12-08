@@ -295,7 +295,6 @@ export function Recommandations() {
   const [fridges, setFridges] = useState<FridgeOption[]>([]);
   const [frigoId, setFrigoId] = useState('');
   const [ai, setAi] = useState<AiResult | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
   const [aiBusy, setAiBusy] = useState<string | null>(null);
 
   async function fetchRecommendations() {
@@ -338,17 +337,7 @@ export function Recommandations() {
   }
 
   // ─── Analyse IA : l'IA PROPOSE, l'admin applique manuellement ───────────────
-  async function runAiAnalysis() {
-    setAiLoading(true);
-    try {
-      const res = await api.post('/admin/recommendations/ai');
-      setAi(res.data);
-    } catch {
-      setAi({ available: false, error: "Échec de l'analyse IA." });
-    } finally {
-      setAiLoading(false);
-    }
-  }
+  // L'analyse tourne automatiquement chaque matin à 05:00 (email + cache affiché ici).
 
   // Applique une promo PROPOSÉE par l'IA (action explicite de l'admin).
   async function applyAiPromo(p: AiPromo) {
@@ -393,34 +382,24 @@ export function Recommandations() {
     <AdminLayout title="Recommandations">
       {/* ─── Analyse IA : l'IA propose, l'admin applique ─────────────────── */}
       <section className="mb-8">
-        <div className="flex items-center justify-between gap-3 mb-3">
-          <div className="flex items-center gap-2">
-            <Sparkles size={16} className="text-purple-600" />
-            <h3 className="text-sm font-semibold text-gray-700">Analyse IA</h3>
-          </div>
-          <button
-            onClick={runAiAnalysis}
-            disabled={aiLoading}
-            className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors"
-          >
-            <Sparkles size={14} />
-            {aiLoading ? 'Analyse en cours…' : ai ? "Relancer l'analyse" : "Analyser avec l'IA"}
-          </button>
+        <div className="flex items-center gap-2 mb-3">
+          <Sparkles size={16} className="text-purple-600" />
+          <h3 className="text-sm font-semibold text-gray-700">Analyse IA</h3>
+          {ai?.generatedAt && (
+            <span className="text-xs text-gray-400">
+              · analyse du {new Date(ai.generatedAt).toLocaleString('fr-FR')}
+            </span>
+          )}
         </div>
 
-        {aiLoading && (
+        {!ai && (
           <p className="text-sm text-gray-400 bg-white border border-gray-200 rounded-xl p-6 text-center">
-            L'IA analyse les ventes (borne + app), les stocks et les DLC… (quelques secondes)
+            L'analyse automatique s'exécute chaque matin à 5h : les propositions de promotions et
+            d'ajustements de stock s'affichent ici et sont envoyées par email aux administrateurs.
           </p>
         )}
 
-        {!aiLoading && ai && !ai.available && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-            {ai.error ?? 'Analyse indisponible.'}
-          </div>
-        )}
-
-        {!aiLoading && ai && ai.available && (
+        {ai && ai.available && (
           <div className="space-y-4">
             {ai.summary && (
               <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
