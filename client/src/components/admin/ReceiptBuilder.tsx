@@ -38,6 +38,10 @@ interface TicketData {
   footer: string;
 }
 
+// URL absolue du logo (nécessaire : la fenêtre d'impression est about:blank,
+// un chemin relatif ne s'y résoudrait pas).
+const LOGO_URL = `${typeof window !== 'undefined' ? window.location.origin : ''}/logo-friggo.png`;
+
 const money = (n: number) => n.toFixed(2).replace('.', ',');
 
 function escapeHtml(s: string): string {
@@ -86,8 +90,8 @@ export function ticketInnerHtml(d: TicketData): string {
 
   return `
   <div style="width:300px;margin:0 auto;background:#fff;color:#111;padding:18px 16px;font-family:'Courier New',Courier,monospace;box-sizing:border-box;">
-    <div style="text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-weight:700;font-size:32px;line-height:1;">Friggo</div>
-    ${d.companyName ? `<div style="text-align:center;font-size:10px;letter-spacing:3px;margin-top:5px;text-transform:uppercase;">${escapeHtml(d.companyName)}</div>` : ''}
+    <div style="text-align:center;"><img src="${LOGO_URL}" alt="Friggo" style="width:190px;max-width:72%;height:auto;display:inline-block;" /></div>
+    ${d.companyName ? `<div style="text-align:center;font-size:10px;letter-spacing:3px;margin-top:8px;text-transform:uppercase;">${escapeHtml(d.companyName)}</div>` : ''}
 
     <div style="text-align:center;font-size:12px;margin-top:16px;line-height:1.6;">
       ${d.address ? escapeHtml(d.address).split(',').map((s) => s.trim()).filter(Boolean).join('<br>') : ''}
