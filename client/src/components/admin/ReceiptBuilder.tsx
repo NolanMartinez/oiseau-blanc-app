@@ -26,7 +26,6 @@ interface TicketData {
   date: string; // YYYY-MM-DD
   par: string;
   channel: string;
-  table: string;
   couverts: string;
   items: Item[];
   footer: string;
@@ -62,7 +61,6 @@ export function ticketInnerHtml(d: TicketData): string {
 
   const infoBits: string[] = [];
   if (d.number) infoBits.push(`N°${d.number}`);
-  if (d.table.trim()) infoBits.push(`Table ${d.table.trim()}`);
   if (d.channel.trim()) infoBits.push(d.channel.trim());
   if (d.couverts.trim()) infoBits.push(`${d.couverts.trim()} couv.`);
   const infoLine = infoBits.join(' - ');
@@ -144,7 +142,6 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
   const [date, setDate] = useState(today);
   const [par, setPar] = useState('');
   const [channel, setChannel] = useState('Web');
-  const [table, setTable] = useState('');
   const [couverts, setCouverts] = useState('1');
   const [items, setItems] = useState<Item[]>([{ label: 'Repas', price: 16 }]);
   const [footer, setFooter] = useState('Merci de votre visite !\nÀ bientôt sur Friggo.');
@@ -159,7 +156,6 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
     date,
     par,
     channel,
-    table,
     couverts,
     items,
     footer,
@@ -204,14 +200,10 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={label}>Canal</label>
               <input value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="Web" className={input} />
-            </div>
-            <div>
-              <label className={label}>Table</label>
-              <input value={table} onChange={(e) => setTable(e.target.value)} placeholder="(option)" className={input} />
             </div>
             <div>
               <label className={label}>Couverts</label>
