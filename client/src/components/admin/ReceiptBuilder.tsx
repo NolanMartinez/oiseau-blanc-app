@@ -25,8 +25,6 @@ interface TicketData {
   number: string;
   date: string; // YYYY-MM-DD
   par: string;
-  channel: string;
-  couverts: string;
   items: Item[];
   footer: string;
 }
@@ -59,11 +57,7 @@ function totals(d: TicketData) {
 export function ticketInnerHtml(d: TicketData): string {
   const { total, ht, tva } = totals(d);
 
-  const infoBits: string[] = [];
-  if (d.number) infoBits.push(`N°${d.number}`);
-  if (d.channel.trim()) infoBits.push(d.channel.trim());
-  if (d.couverts.trim()) infoBits.push(`${d.couverts.trim()} couv.`);
-  const infoLine = infoBits.join(' - ');
+  const infoLine = d.number ? `N°${d.number}` : '';
 
   const itemsHtml = d.items
     .filter((i) => i.label.trim() || i.price)
@@ -141,8 +135,6 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
   const [number, setNumber] = useState(String(Math.floor(Date.now() / 1000) % 100000));
   const [date, setDate] = useState(today);
   const [par, setPar] = useState('');
-  const [channel, setChannel] = useState('Web');
-  const [couverts, setCouverts] = useState('1');
   const [items, setItems] = useState<Item[]>([{ label: 'Repas', price: 16 }]);
   const [footer, setFooter] = useState('Merci de votre visite !\nÀ bientôt sur Friggo.');
 
@@ -155,8 +147,6 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
     number,
     date,
     par,
-    channel,
-    couverts,
     items,
     footer,
   };
@@ -197,17 +187,6 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
             <div>
               <label className={label}>Date</label>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className={label}>Canal</label>
-              <input value={channel} onChange={(e) => setChannel(e.target.value)} placeholder="Web" className={input} />
-            </div>
-            <div>
-              <label className={label}>Couverts</label>
-              <input value={couverts} onChange={(e) => setCouverts(e.target.value)} className={input} />
             </div>
           </div>
 
