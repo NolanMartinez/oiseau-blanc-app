@@ -69,6 +69,7 @@ const companySchema = z.object({
   name: z.string().min(1).max(120),
   address: z.string().max(300),
   siret: z.string().max(40),
+  phone: z.string().max(40).default(''),
   tvaNumber: z.string().max(40),
   tvaRate: z.number().min(0).max(100),
 });

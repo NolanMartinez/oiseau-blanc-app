@@ -35,6 +35,7 @@ export interface CompanyInfo {
   name: string;
   address: string;
   siret: string;
+  phone: string; // téléphone affiché sur les reçus (facultatif)
   tvaNumber: string; // n° TVA intracommunautaire (facultatif)
   tvaRate: number; // taux de TVA en % appliqué aux plats (ex. 10)
 }
@@ -44,6 +45,7 @@ const DEFAULT_COMPANY: CompanyInfo = {
   name: "L'Oiseau Blanc Traiteur",
   address: '59 rue Roger Salengro, 59770 Marly',
   siret: '',
+  phone: '',
   tvaNumber: '',
   tvaRate: 10,
 };

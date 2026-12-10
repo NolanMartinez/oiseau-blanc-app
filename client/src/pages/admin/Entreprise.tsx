@@ -1,18 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Building2, Save, ReceiptText } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
+import { ReceiptBuilder } from '../../components/admin/ReceiptBuilder';
 import api from '../../services/api';
 
 interface Company {
   name: string;
   address: string;
   siret: string;
+  phone: string;
   tvaNumber: string;
   tvaRate: number;
 }
 
 export function Entreprise() {
-  const [c, setC] = useState<Company>({ name: '', address: '', siret: '', tvaNumber: '', tvaRate: 10 });
+  const [c, setC] = useState<Company>({ name: '', address: '', siret: '', phone: '', tvaNumber: '', tvaRate: 10 });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -34,6 +36,7 @@ export function Entreprise() {
         name: c.name.trim(),
         address: c.address.trim(),
         siret: c.siret.trim(),
+        phone: c.phone.trim(),
         tvaNumber: c.tvaNumber.trim(),
         tvaRate: Number(c.tvaRate),
       });
@@ -55,6 +58,7 @@ export function Entreprise() {
 
   return (
     <AdminLayout title="Entreprise & reçus">
+      <div className="max-w-5xl space-y-6">
       <div className="max-w-xl space-y-6">
         <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-start gap-3">
           <div className="w-9 h-9 rounded-lg bg-green-50 flex items-center justify-center flex-shrink-0">
@@ -79,6 +83,10 @@ export function Entreprise() {
             <div>
               <label className={label}>Adresse</label>
               <input value={c.address} onChange={field('address')} placeholder="59 rue Roger Salengro, 59770 Marly" className={input} />
+            </div>
+            <div>
+              <label className={label}>Téléphone</label>
+              <input value={c.phone} onChange={field('phone')} placeholder="09 53 93 08 24" className={input} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -107,6 +115,9 @@ export function Entreprise() {
             </button>
           </form>
         )}
+      </div>
+
+      {!loading && <ReceiptBuilder company={c} />}
       </div>
     </AdminLayout>
   );
