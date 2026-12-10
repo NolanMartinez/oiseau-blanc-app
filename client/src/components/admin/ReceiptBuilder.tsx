@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Printer, Plus, Trash2, ReceiptText } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Printer, Plus, Trash2, ReceiptText, List } from 'lucide-react';
+import api from '../../services/api';
 
 // ─── Générateur de reçu imprimable (format ticket, marque Friggo) ───────────────
 
@@ -11,9 +12,17 @@ interface CompanyInfo {
   tvaRate: number;
 }
 
-interface Item {
-  label: string;
+interface Dish {
+  id: string;
+  name: string;
   price: number;
+}
+
+interface Item {
+  dishId: string; // id du plat, '' (vide) ou '__custom' (saisie libre)
+  label: string;
+  qty: number;
+  price: number; // prix unitaire
 }
 
 interface TicketData {
@@ -46,8 +55,10 @@ function frDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
+const lineTotal = (i: Item) => (Number(i.qty) || 0) * (Number(i.price) || 0);
+
 function totals(d: TicketData) {
-  const total = d.items.reduce((s, i) => s + (Number(i.price) || 0), 0);
+  const total = d.items.reduce((s, i) => s + lineTotal(i), 0);
   const ht = d.tvaRate > 0 ? total / (1 + d.tvaRate / 100) : total;
   const tva = total - ht;
   return { total, ht, tva };
@@ -60,12 +71,15 @@ export function ticketInnerHtml(d: TicketData): string {
   const infoLine = d.number ? `N°${d.number}` : '';
 
   const itemsHtml = d.items
-    .filter((i) => i.label.trim() || i.price)
-    .map(
-      (i) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;margin:3px 0;">
-        <span>${escapeHtml(i.label || '—')}</span><span>${money(Number(i.price) || 0)}</span>
-      </div>`,
-    )
+    .filter((i) => i.label.trim() && (Number(i.qty) || 0) > 0)
+    .map((i) => {
+      const qty = Number(i.qty) || 0;
+      const unit = Number(i.price) || 0;
+      const sub = qty > 1 ? `<div style="font-size:11px;color:#666;margin:-1px 0 2px;">${qty} × ${money(unit)} €</div>` : '';
+      return `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;margin:4px 0 0;">
+        <span>${qty} ${escapeHtml(i.label)}</span><span>${money(qty * unit)}</span>
+      </div>${sub}`;
+    })
     .join('');
 
   const rule = (style: string) => `<div style="border-top:1px ${style} #111;margin:12px 0;"></div>`;
@@ -135,8 +149,16 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
   const [number, setNumber] = useState(String(Math.floor(Date.now() / 1000) % 100000));
   const [date, setDate] = useState(today);
   const [par, setPar] = useState('');
-  const [items, setItems] = useState<Item[]>([{ label: 'Repas', price: 16 }]);
+  const [items, setItems] = useState<Item[]>([{ dishId: '', label: '', qty: 1, price: 0 }]);
   const [footer, setFooter] = useState('Merci de votre visite !\nÀ bientôt sur Friggo.');
+  const [dishes, setDishes] = useState<Dish[]>([]);
+
+  // Liste des plats (pour choisir une désignation + pré-remplir le prix unitaire).
+  useEffect(() => {
+    api.get('/admin/dishes')
+      .then((res) => setDishes(res.data.dishes ?? []))
+      .catch(() => {});
+  }, []);
 
   const data: TicketData = {
     companyName: company.name,
@@ -157,10 +179,23 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   }
   function addItem() {
-    setItems((prev) => [...prev, { label: '', price: 0 }]);
+    setItems((prev) => [...prev, { dishId: '', label: '', qty: 1, price: 0 }]);
   }
   function removeItem(idx: number) {
     setItems((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+  }
+  // Sélection d'un plat dans la liste : remplit la désignation et le prix unitaire.
+  function chooseDish(idx: number, value: string) {
+    if (value === '__custom') {
+      setItem(idx, { dishId: '__custom', label: '' });
+      return;
+    }
+    if (!value) {
+      setItem(idx, { dishId: '', label: '' });
+      return;
+    }
+    const dish = dishes.find((d) => d.id === value);
+    if (dish) setItem(idx, { dishId: dish.id, label: dish.name, price: dish.price });
   }
 
   const input = 'w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:border-green-400';
@@ -197,38 +232,81 @@ export function ReceiptBuilder({ company }: { company: CompanyInfo }) {
 
           <div>
             <label className={label}>Lignes</label>
-            <div className="space-y-2">
+            <div className="space-y-3">
               {items.map((it, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <input
-                    value={it.label}
-                    onChange={(e) => setItem(idx, { label: e.target.value })}
-                    placeholder="Désignation"
-                    className={`${input} flex-1`}
-                  />
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={it.price}
-                    onChange={(e) => setItem(idx, { price: Number(e.target.value) })}
-                    className="w-24 px-3 py-2 rounded-lg border border-gray-200 text-sm text-right focus:outline-none focus:border-green-400"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => removeItem(idx)}
-                    className="text-gray-300 hover:text-red-500 transition-colors flex-shrink-0"
-                    title="Supprimer la ligne"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                <div key={idx}>
+                  <div className="flex items-center gap-2">
+                    {it.dishId === '__custom' ? (
+                      <div className="flex-1 flex items-center gap-1">
+                        <input
+                          value={it.label}
+                          onChange={(e) => setItem(idx, { label: e.target.value })}
+                          placeholder="Nom du plat (hors liste)"
+                          autoFocus
+                          className={`${input} flex-1`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => chooseDish(idx, '')}
+                          title="Revenir à la liste des plats"
+                          className="text-gray-400 hover:text-gray-600 flex-shrink-0 p-1"
+                        >
+                          <List size={16} />
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={it.dishId}
+                        onChange={(e) => chooseDish(idx, e.target.value)}
+                        className={`${input} flex-1`}
+                      >
+                        <option value="">— Choisir un plat —</option>
+                        {dishes.map((d) => (
+                          <option key={d.id} value={d.id}>{d.name}</option>
+                        ))}
+                        <option value="__custom">Autre (hors liste)…</option>
+                      </select>
+                    )}
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={it.qty}
+                      onChange={(e) => setItem(idx, { qty: Math.max(1, Math.floor(Number(e.target.value) || 1)) })}
+                      title="Quantité"
+                      className="w-16 px-2 py-2 rounded-lg border border-gray-200 text-sm text-right focus:outline-none focus:border-green-400"
+                    />
+                    <span className="text-gray-300 text-sm">×</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={it.price}
+                      onChange={(e) => setItem(idx, { price: Number(e.target.value) })}
+                      title="Prix unitaire (€)"
+                      className="w-20 px-2 py-2 rounded-lg border border-gray-200 text-sm text-right focus:outline-none focus:border-green-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeItem(idx)}
+                      className="text-gray-300 hover:text-red-500 transition-colors flex-shrink-0"
+                      title="Supprimer la ligne"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  {it.label.trim() && (
+                    <p className="text-[11px] text-gray-400 mt-1 ml-1">
+                      {it.qty} × {money(Number(it.price) || 0)} € = <span className="font-semibold text-gray-600">{money(lineTotal(it))} €</span>
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
             <button
               type="button"
               onClick={addItem}
-              className="mt-2 flex items-center gap-1.5 text-sm text-green-700 hover:text-green-800 font-medium"
+              className="mt-3 flex items-center gap-1.5 text-sm text-green-700 hover:text-green-800 font-medium"
             >
               <Plus size={15} /> Ajouter une ligne
             </button>
