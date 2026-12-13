@@ -70,13 +70,15 @@ export async function setCompanyInfo(info: CompanyInfo): Promise<CompanyInfo> {
   return info;
 }
 
-// Réglages de l'analyse IA automatique (heure de passage le matin).
+// Réglages de l'analyse IA automatique (heure de passage + consigne libre de l'admin).
 export interface AiConfig {
   hour: number; // heure locale du serveur (0-23) de l'analyse quotidienne
+  instructions: string; // consigne supplémentaire ajoutée à la requête IA (facultatif)
 }
 
 const AI_KEY = 'aiAnalysis';
-const DEFAULT_AI: AiConfig = { hour: 5 };
+const DEFAULT_AI: AiConfig = { hour: 5, instructions: '' };
+const MAX_INSTRUCTIONS = 2000;
 
 function clampHour(h: unknown): number {
   const n = Math.floor(Number(h));
@@ -84,19 +86,23 @@ function clampHour(h: unknown): number {
   return Math.min(23, Math.max(0, n));
 }
 
+function cleanInstructions(v: unknown): string {
+  return typeof v === 'string' ? v.slice(0, MAX_INSTRUCTIONS) : '';
+}
+
 export async function getAiConfig(): Promise<AiConfig> {
   const row = await prisma.appSetting.findUnique({ where: { key: AI_KEY } });
   if (!row) return { ...DEFAULT_AI };
   try {
     const parsed = JSON.parse(row.value) as Partial<AiConfig>;
-    return { hour: clampHour(parsed.hour) };
+    return { hour: clampHour(parsed.hour), instructions: cleanInstructions(parsed.instructions) };
   } catch {
     return { ...DEFAULT_AI };
   }
 }
 
 export async function setAiConfig(config: AiConfig): Promise<AiConfig> {
-  const clean: AiConfig = { hour: clampHour(config.hour) };
+  const clean: AiConfig = { hour: clampHour(config.hour), instructions: cleanInstructions(config.instructions) };
   const value = JSON.stringify(clean);
   await prisma.appSetting.upsert({
     where: { key: AI_KEY },

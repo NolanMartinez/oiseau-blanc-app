@@ -32,14 +32,22 @@ router.get('/ai/config', async (_req, res) => {
   res.json(await getAiConfig());
 });
 
-const aiConfigSchema = z.object({ hour: z.number().int().min(0).max(23) });
+const aiConfigSchema = z.object({
+  hour: z.number().int().min(0).max(23).optional(),
+  instructions: z.string().max(2000).optional(),
+});
 router.put('/ai/config', async (req, res) => {
   const parsed = aiConfigSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "L'heure doit être un entier entre 0 et 23." });
+    res.status(400).json({ error: 'Paramètres invalides (heure 0-23, consigne ≤ 2000 caractères).' });
     return;
   }
-  const config = await setAiConfig(parsed.data);
+  // Mise à jour partielle : on fusionne avec la config existante.
+  const current = await getAiConfig();
+  const config = await setAiConfig({
+    hour: parsed.data.hour ?? current.hour,
+    instructions: parsed.data.instructions ?? current.instructions,
+  });
   rescheduleDailyAiAnalysis(); // prise en compte immédiate de la nouvelle heure
   res.json(config);
 });

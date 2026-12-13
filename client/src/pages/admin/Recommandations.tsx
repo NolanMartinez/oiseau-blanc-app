@@ -300,6 +300,9 @@ export function Recommandations() {
   const [savingHour, setSavingHour] = useState(false);
   const [hourSaved, setHourSaved] = useState(false);
   const [aiTesting, setAiTesting] = useState(false);
+  const [aiInstructions, setAiInstructions] = useState('');
+  const [savingInstr, setSavingInstr] = useState(false);
+  const [instrSaved, setInstrSaved] = useState(false);
 
   async function fetchRecommendations() {
     setLoading(true);
@@ -329,9 +332,24 @@ export function Recommandations() {
   // Charge l'heure configurée de l'analyse automatique.
   useEffect(() => {
     api.get('/admin/recommendations/ai/config')
-      .then((res) => { if (typeof res.data?.hour === 'number') setAiHour(res.data.hour); })
+      .then((res) => {
+        if (typeof res.data?.hour === 'number') setAiHour(res.data.hour);
+        if (typeof res.data?.instructions === 'string') setAiInstructions(res.data.instructions);
+      })
       .catch(() => {});
   }, []);
+
+  async function saveInstructions() {
+    setSavingInstr(true);
+    setInstrSaved(false);
+    try {
+      await api.put('/admin/recommendations/ai/config', { instructions: aiInstructions });
+      setInstrSaved(true);
+      setTimeout(() => setInstrSaved(false), 2500);
+    } finally {
+      setSavingInstr(false);
+    }
+  }
 
   // Lance une analyse IA à la demande (POST = appel payant). Sert à tester la clé.
   async function testAi() {
@@ -450,6 +468,36 @@ export function Recommandations() {
               ))}
             </select>
             {hourSaved && <span className="text-xs text-green-600">✓ enregistré</span>}
+          </div>
+        </div>
+
+        {/* Consigne libre : injectée dans la requête IA à chaque analyse. */}
+        <div className="bg-white border border-gray-200 rounded-xl p-4 mb-4">
+          <label className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
+            Consigne pour l'IA (optionnel)
+          </label>
+          <p className="text-xs text-gray-400 mb-2">
+            Une demande précise prise en compte à chaque analyse. Ex. « privilégie les promos sur les desserts »,
+            « ne descends jamais sous -20% », « on a beaucoup de monde le vendredi, anticipe les stocks ».
+          </p>
+          <textarea
+            value={aiInstructions}
+            onChange={(e) => setAiInstructions(e.target.value)}
+            rows={3}
+            maxLength={2000}
+            placeholder="Laisse vide pour une analyse standard."
+            className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:border-purple-400 resize-none"
+          />
+          <div className="flex items-center gap-3 mt-2">
+            <button
+              onClick={saveInstructions}
+              disabled={savingInstr}
+              className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-1.5 rounded-lg transition-colors"
+            >
+              {savingInstr ? 'Enregistrement…' : 'Enregistrer la consigne'}
+            </button>
+            {instrSaved && <span className="text-xs text-green-600">✓ enregistré</span>}
+            <span className="text-xs text-gray-300 ml-auto">{aiInstructions.length}/2000</span>
           </div>
         </div>
 

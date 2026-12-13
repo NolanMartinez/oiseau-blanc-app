@@ -175,8 +175,15 @@ export async function runAiAnalysis(): Promise<AiAnalysisResult> {
   }
   const byId = new Map(infos.map((s) => [s.stockId, s]));
 
+  // Consigne libre saisie par l'admin (ex. « privilégie les desserts », « pas en dessous de -20% »).
+  const { instructions } = await getAiConfig();
+  const adminNote = instructions.trim()
+    ? `Consigne spécifique de l'administrateur (à respecter en priorité, sans jamais inventer de données) :\n${instructions.trim()}\n\n`
+    : '';
+
   const userContent =
     `Fenêtre d'analyse des ventes : ${WINDOW_DAYS} derniers jours. Date du jour : ${new Date().toISOString().slice(0, 10)}.\n\n` +
+    adminNote +
     `Données (1 ligne par couple frigo/plat) :\n` +
     JSON.stringify(infos.map(toModelRow));
 
