@@ -299,6 +299,7 @@ export function Recommandations() {
   const [aiHour, setAiHour] = useState(5);
   const [savingHour, setSavingHour] = useState(false);
   const [hourSaved, setHourSaved] = useState(false);
+  const [aiTesting, setAiTesting] = useState(false);
 
   async function fetchRecommendations() {
     setLoading(true);
@@ -331,6 +332,19 @@ export function Recommandations() {
       .then((res) => { if (typeof res.data?.hour === 'number') setAiHour(res.data.hour); })
       .catch(() => {});
   }, []);
+
+  // Lance une analyse IA à la demande (POST = appel payant). Sert à tester la clé.
+  async function testAi() {
+    setAiTesting(true);
+    try {
+      const res = await api.post('/admin/recommendations/ai');
+      setAi(res.data);
+    } catch {
+      setAi({ available: false, error: "Échec du test (serveur injoignable)." });
+    } finally {
+      setAiTesting(false);
+    }
+  }
 
   async function saveAiHour(hour: number) {
     setAiHour(hour);
@@ -410,6 +424,14 @@ export function Recommandations() {
             <Sparkles size={16} className="text-purple-600" />
             <h3 className="text-sm font-semibold text-gray-700">Analyse IA</h3>
           </div>
+          <button
+            onClick={testAi}
+            disabled={aiTesting}
+            className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition-colors"
+          >
+            <Sparkles size={13} />
+            {aiTesting ? 'Analyse en cours…' : 'Tester maintenant'}
+          </button>
           {ai?.generatedAt && (
             <span className="text-xs text-gray-400">
               · analyse du {new Date(ai.generatedAt).toLocaleString('fr-FR')}
@@ -431,14 +453,26 @@ export function Recommandations() {
           </div>
         </div>
 
-        {!ai && (
+        {aiTesting && (
+          <p className="text-sm text-gray-400 bg-white border border-gray-200 rounded-xl p-6 text-center">
+            L'IA analyse les ventes (borne + app), les stocks et les DLC… (quelques secondes)
+          </p>
+        )}
+
+        {!aiTesting && ai && !ai.available && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+            {ai.error ?? 'Analyse indisponible.'}
+          </div>
+        )}
+
+        {!aiTesting && !ai && (
           <p className="text-sm text-gray-400 bg-white border border-gray-200 rounded-xl p-6 text-center">
             L'analyse automatique s'exécute chaque jour à {String(aiHour).padStart(2, '0')}h : les propositions de
             promotions et d'ajustements de stock s'affichent ici et sont envoyées par email aux administrateurs.
           </p>
         )}
 
-        {ai && ai.available && (
+        {!aiTesting && ai && ai.available && (
           <div className="space-y-4">
             {ai.summary && (
               <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
