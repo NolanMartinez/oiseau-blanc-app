@@ -75,18 +75,20 @@ export function IdleScreen({ onStart }: { onStart: () => void }) {
       </div>
 
       {/* Téléchargement de l'app : logos Apple / Android + QR, fondus dans le décor */}
-      <div className="absolute top-6 right-6 flex flex-col items-end gap-3">
-        <p className="text-sm font-bold text-[var(--ink-soft)]">Téléchargez l'app Friggo</p>
-        <div className="flex items-center gap-2.5">
-          <AppleMark />
-          <div className="rounded-lg bg-white p-1 shadow-sm">
-            <Qr path={QR_APPSTORE} size={QR_APPSTORE_SIZE} />
+      <div className="absolute top-7 right-7 flex flex-col items-center gap-3">
+        <p className="text-sm font-bold uppercase tracking-wide text-[var(--ink-soft)]">Téléchargez l'app</p>
+        <div className="flex items-start gap-5">
+          <div className="flex flex-col items-center gap-2">
+            <AppleMark />
+            <div className="rounded-2xl bg-white p-2 shadow-md ring-1 ring-black/5">
+              <Qr path={QR_APPSTORE} size={QR_APPSTORE_SIZE} px={64} />
+            </div>
           </div>
-        </div>
-        <div className="flex items-center gap-2.5">
-          <AndroidMark />
-          <div className="rounded-lg bg-white p-1 shadow-sm">
-            <Qr path={QR_GOOGLEPLAY} size={QR_GOOGLEPLAY_SIZE} />
+          <div className="flex flex-col items-center gap-2">
+            <AndroidMark />
+            <div className="rounded-2xl bg-white p-2 shadow-md ring-1 ring-black/5">
+              <Qr path={QR_GOOGLEPLAY} size={QR_GOOGLEPLAY_SIZE} px={64} />
+            </div>
           </div>
         </div>
       </div>
