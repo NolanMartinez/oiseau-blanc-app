@@ -74,27 +74,18 @@ export function IdleScreen({ onStart }: { onStart: () => void }) {
         <p className="text-3xl font-bold text-[var(--green)]">{t("touch_to_order")}</p>
       </div>
 
-      {/* Encart « Téléchargez l'app » : logos Apple / Android + QR (coin haut droit) */}
-      <div className="absolute top-6 right-6 flex flex-col gap-2.5 rounded-2xl bg-white/95 px-4 py-3 shadow-xl">
-        <div className="text-left">
-          <p className="text-base font-extrabold leading-tight text-[var(--ink)]">Téléchargez l'app Friggo</p>
-          <p className="text-[11px] text-[var(--ink-soft)]">Scannez pour installer</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex w-28 items-center gap-2">
-            <AppleMark />
-            <span className="text-xs font-semibold text-[var(--ink)]">App Store</span>
-          </div>
-          <div className="rounded-md border border-[var(--line)] bg-white p-1">
+      {/* Téléchargement de l'app : logos Apple / Android + QR, fondus dans le décor */}
+      <div className="absolute top-6 right-6 flex flex-col items-end gap-3">
+        <p className="text-sm font-bold text-[var(--ink-soft)]">Téléchargez l'app Friggo</p>
+        <div className="flex items-center gap-2.5">
+          <AppleMark />
+          <div className="rounded-lg bg-white p-1 shadow-sm">
             <Qr path={QR_APPSTORE} size={QR_APPSTORE_SIZE} />
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex w-28 items-center gap-2">
-            <AndroidMark />
-            <span className="text-xs font-semibold text-[var(--ink)]">Android</span>
-          </div>
-          <div className="rounded-md border border-[var(--line)] bg-white p-1">
+        <div className="flex items-center gap-2.5">
+          <AndroidMark />
+          <div className="rounded-lg bg-white p-1 shadow-sm">
             <Qr path={QR_GOOGLEPLAY} size={QR_GOOGLEPLAY_SIZE} />
           </div>
         </div>
