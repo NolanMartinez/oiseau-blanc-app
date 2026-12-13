@@ -13,7 +13,7 @@ router.get('/', async (_req, res) => {
   res.json(data);
 });
 
-// Analyse IA (Claude) — LECTURE SEULE : propose promos + ajustements de stock,
+// Analyse IA (OpenAI) — LECTURE SEULE : propose promos + ajustements de stock,
 // n'applique RIEN (l'admin applique manuellement). POST car c'est une action
 // explicite (déclenchée par un bouton) et qui a un coût d'API.
 router.post('/ai', async (_req, res) => {

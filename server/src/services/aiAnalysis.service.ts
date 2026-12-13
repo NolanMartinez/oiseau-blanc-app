@@ -3,8 +3,8 @@ import { logger } from '../utils/logger';
 import { sendAiAnalysisEmail } from './email.service';
 import { getAiConfig } from './settings.service';
 
-// Analyse IA des stocks : Claude (claude-opus-5-5) reçoit les données agrégées par
-// (frigo, plat) — ventes BORNE + APP, stock, DLC, prix/marge, note — et propose :
+// Analyse IA des stocks : un modèle OpenAI (gpt-4o-mini par défaut) reçoit les données
+// agrégées par (frigo, plat) — ventes BORNE + APP, stock, DLC, prix/marge, note — et propose :
 //  • des promotions (avec % + raison) pour écouler avant péremption, en tenant
 //    compte de la probabilité d'écoulement (vitesse de vente × jours restants),
 //  • des ajustements de stock par frigo (augmenter / réduire), en comparant les
@@ -15,7 +15,8 @@ import { getAiConfig } from './settings.service';
 
 const WINDOW_DAYS = 21; // fenêtre d'analyse de la vitesse de vente
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MODEL = 'claude-opus-5-5';
+// Modèle OpenAI (configurable via OPENAI_MODEL). gpt-4o-mini : bon rapport qualité/prix.
+const MODEL = process.env['OPENAI_MODEL'] || 'gpt-4o-mini';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -163,9 +164,9 @@ export interface AiAnalysisResult {
 }
 
 export async function runAiAnalysis(): Promise<AiAnalysisResult> {
-  const apiKey = process.env['ANTHROPIC_API_KEY'];
+  const apiKey = process.env['OPENAI_API_KEY'];
   if (!apiKey) {
-    return { available: false, error: 'ANTHROPIC_API_KEY non configurée sur le serveur.' };
+    return { available: false, error: 'OPENAI_API_KEY non configurée sur le serveur.' };
   }
 
   const infos = await buildStockInfos();
@@ -181,26 +182,29 @@ export async function runAiAnalysis(): Promise<AiAnalysisResult> {
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90_000);
-  let data: { content?: { type: string; text?: string }[] };
+  let data: { choices?: { message?: { content?: string } }[] };
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
+        Authorization: `Bearer ${apiKey}`,
         'content-type': 'application/json',
       },
       signal: controller.signal,
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 8000,
-        system: SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: userContent }],
+        max_tokens: 4096,
+        temperature: 0.3,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          { role: 'user', content: userContent },
+        ],
       }),
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      logger.error({ status: res.status, body: body.slice(0, 500) }, 'Analyse IA : erreur API Claude');
+      logger.error({ status: res.status, body: body.slice(0, 500) }, 'Analyse IA : erreur API OpenAI');
       return { available: false, error: `Erreur API IA (${res.status}).` };
     }
     data = (await res.json()) as typeof data;
@@ -211,7 +215,7 @@ export async function runAiAnalysis(): Promise<AiAnalysisResult> {
     clearTimeout(timeout);
   }
 
-  const text = (data.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('');
+  const text = data.choices?.[0]?.message?.content ?? '';
   let parsed: { summary?: unknown; promos?: unknown; stocking?: unknown };
   try {
     parsed = extractJson(text) as typeof parsed;
