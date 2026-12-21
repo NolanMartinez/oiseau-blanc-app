@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Refrigerator, Wifi, WifiOff, ChevronDown, ChevronUp, Plus, Pencil, Trash2, DoorOpen, Lock, CreditCard } from 'lucide-react';
+import { Refrigerator, Wifi, WifiOff, ChevronDown, ChevronUp, Plus, Pencil, Trash2, DoorOpen, Lock, CreditCard, Eye, EyeOff } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { StockModal } from '../../components/admin/StockModal';
 import api from '../../services/api';
@@ -372,6 +372,20 @@ function FridgeCard({
   onChanged: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [showTvPassword, setShowTvPassword] = useState(false);
+
+  // Jauge de remplissage : casiers remplis (remontés par la borne) sur la
+  // capacité physique. Une carte Bicom = 32 casiers (matrice 4×8) ; on multiplie
+  // par le nombre de cartes vues dans les casiers remplis (défaut 1).
+  const lockers = fridge.lockers ?? [];
+  const filledLockers = lockers.length;
+  const boards = filledLockers > 0 ? new Set(lockers.map((l) => l.board)).size : 1;
+  const lockerCapacity = Math.max(boards, 1) * 32;
+  const fillPct = lockerCapacity > 0 ? Math.min(100, Math.round((filledLockers / lockerCapacity) * 100)) : 0;
+  // On n'affiche la jauge que si la donnée est fiable : machine en ligne (elle
+  // pousse sa carte, [] = vraiment vide) ou au moins un casier connu.
+  const showLockers = fridge.online || filledLockers > 0;
+  const gaugeColor = fillPct === 0 ? 'bg-red-400' : fillPct < 34 ? 'bg-amber-400' : 'bg-emerald-500';
 
   return (
     <div className={`bg-white rounded-xl border overflow-hidden transition-all ${
@@ -432,6 +446,20 @@ function FridgeCard({
             <p className="text-sm font-semibold text-gray-700">{fridge.dishes.length}</p>
             <p className="text-xs text-gray-400">Plats</p>
           </div>
+          {showLockers && (
+            <div className="text-right" title={`${filledLockers} casier(s) rempli(s) sur ${lockerCapacity}`}>
+              <p className="text-sm font-semibold text-gray-700">
+                {filledLockers}<span className="font-normal text-gray-300">/{lockerCapacity}</span>
+              </p>
+              <p className="text-xs text-gray-400">Casiers</p>
+              <div className="mt-1 ml-auto h-1.5 w-16 overflow-hidden rounded-full bg-gray-100">
+                <div
+                  className={`h-full rounded-full transition-all ${gaugeColor}`}
+                  style={{ width: `${fillPct}%` }}
+                />
+              </div>
+            </div>
+          )}
           <div className="text-right hidden sm:block">
             <p className="text-xs text-gray-400">{formatSync(fridge.lastSync)}</p>
             <p className="text-xs text-gray-300">Sync</p>
@@ -467,7 +495,21 @@ function FridgeCard({
                 <span className="text-gray-600">ID : <span className="font-mono font-medium text-gray-800">{fridge.teamviewerId}</span></span>
               )}
               {fridge.teamviewerPassword && (
-                <span className="text-gray-600">Mot de passe : <span className="font-mono font-medium text-gray-800">{fridge.teamviewerPassword}</span></span>
+                <span className="inline-flex items-center gap-1.5 text-gray-600">
+                  Mot de passe :
+                  <span className="font-mono font-medium text-gray-800">
+                    {showTvPassword ? fridge.teamviewerPassword : '••••••••'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowTvPassword((v) => !v)}
+                    className="text-gray-400 hover:text-gray-700"
+                    title={showTvPassword ? 'Masquer' : 'Afficher'}
+                    aria-label={showTvPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  >
+                    {showTvPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                </span>
               )}
             </div>
           )}

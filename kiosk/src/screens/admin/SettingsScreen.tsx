@@ -4,6 +4,7 @@ import { useLang, SUPPORTED_LANGS, type LangCode } from "../../i18n";
 import { useKiosk } from "../../state/kiosk";
 import { SETTING_KEYS } from "../../db";
 import { checkAndInstallUpdate } from "../../platform/updater";
+import { setKioskApiKey } from "../../platform/http";
 
 function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -116,9 +117,19 @@ export function SettingsScreen() {
           <input
             defaultValue={get(SETTING_KEYS.frigoId)}
             onBlur={(e) => save(SETTING_KEYS.frigoId, e.target.value)}
-            className="w-full rounded-xl border border-gray-300 px-3 py-2.5"
+            className="mb-4 w-full rounded-xl border border-gray-300 px-3 py-2.5"
             placeholder="f1"
           />
+          <label className="mb-1 block text-sm font-semibold text-[var(--ink-faint)]">Clé borne (sécurité)</label>
+          <input
+            type="password"
+            defaultValue={get(SETTING_KEYS.kioskKey)}
+            onBlur={(e) => { const v = e.target.value.trim(); void save(SETTING_KEYS.kioskKey, v); setKioskApiKey(v); }}
+            className="w-full rounded-xl border border-gray-300 px-3 py-2.5"
+            placeholder="clé identique au serveur (KIOSK_API_KEY)"
+            autoComplete="off"
+          />
+          <p className="mt-1 text-xs text-[var(--ink-faint)]">Doit être identique à KIOSK_API_KEY sur le serveur. Laisser vide tant que le serveur n'en exige pas.</p>
         </section>
 
         {/* Activation */}

@@ -50,6 +50,7 @@ export type Settings = Record<string, string>;
 export const SETTING_KEYS = {
   frigoId: "frigo_id",
   backendUrl: "backend_url",
+  kioskKey: "kiosk_key",
   mainboardA: "mainboard_a",
   mainboardB: "mainboard_b",
   mainboardC: "mainboard_c",

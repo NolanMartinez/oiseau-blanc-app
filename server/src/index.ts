@@ -46,11 +46,18 @@ scheduleDailyAiAnalysis();
 
 const app = express();
 const PORT = process.env.PORT ?? 3001;
+const isProd = process.env.NODE_ENV === 'production';
+
+// Derrière le reverse proxy (OVH / nginx), fait confiance au 1er proxy pour que
+// req.ip reflète l'IP réelle du client (nécessaire au rate-limiting par IP).
+app.set('trust proxy', 1);
 
 app.use(cors({
   origin: (origin, cb) => {
     const allowed = process.env.CLIENT_URL ?? 'http://localhost:5173';
-    const isLocalNetwork = /^https?:\/\/(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(origin ?? '');
+    // L'allocation « tout réseau privé » est pratique en dev mais trop large en
+    // prod → réservée au hors-production.
+    const isLocalNetwork = !isProd && /^https?:\/\/(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(origin ?? '');
     const isRailway = /\.railway\.app$/.test(origin ?? '');
     const isNetlify = /\.netlify\.app$/.test(origin ?? '');
     // Domaine de prod (app.friggo.fr, www.friggo.fr, friggo.fr).
@@ -123,6 +130,12 @@ if (fs.existsSync(clientDist)) {
 
 app.listen(PORT, () => {
   logger.info(`Serveur démarré sur le port ${PORT}`);
+  // Alerte sécurité : en prod, les endpoints d'écriture de la borne
+  // (/public/frigos/:id/stock|menu|lockers|status|sale) ne sont protégés que si
+  // KIOSK_API_KEY est défini. Sans clé, n'importe qui peut écrire le stock/la carte.
+  if (isProd && !process.env['KIOSK_API_KEY']) {
+    logger.warn('[sécurité] KIOSK_API_KEY non défini : les endpoints borne sont NON authentifiés. Définissez-le (serveur + bornes).');
+  }
   void ensureCategories();
 });
 

@@ -15,6 +15,7 @@ import { getRepo, SETTING_KEYS, type DishCache, type Dispenser, type Locker, typ
 import { syncMenu, syncCatalog, pushMenu, pullCommands, resyncSales, pushStatus, pushLockers, type MenuSnapshotDish } from "../sync";
 import { hardware, type HwMode } from "../hardware";
 import { sortCategories, byCategoryThenName } from "../utils/categories";
+import { setKioskApiKey } from "../platform/http";
 
 export interface MenuItem {
   locker: Locker;
@@ -76,6 +77,8 @@ export function KioskProvider({ children }: { children: ReactNode }) {
       r.listDishes(),
     ]);
     setSettings(s);
+    // Applique la clé borne (header x-kiosk-key) à toutes les requêtes sortantes.
+    setKioskApiKey(s[SETTING_KEYS.kioskKey]);
     setDispensers(disp);
     setLockers(lk);
     setDishes(ds);

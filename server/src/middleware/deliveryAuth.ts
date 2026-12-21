@@ -1,26 +1,26 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import { AdminPayload } from './auth';
+import { resolveAdmin } from './auth';
 
-export function requireDelivery(req: Request, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
+// Routes livreur : accessibles aux comptes LIVREUR, ADMIN et SUPER_ADMIN.
+// Même socle de vérification que requireAuth (token `type: 'admin'` + admin
+// existant en base + rôle lu depuis la base), donc les tokens abonnés ne
+// peuvent pas passer ici non plus.
+const ALLOWED_ROLES = ['SUPER_ADMIN', 'ADMIN', 'LIVREUR'] as const;
 
-  if (!header?.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Token manquant' });
-    return;
-  }
-
-  const token = header.slice(7);
-
+export async function requireDelivery(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const payload = jwt.verify(token, process.env.JWT_SECRET!) as AdminPayload;
-    if (!['SUPER_ADMIN', 'ADMIN', 'LIVREUR'].includes(payload.role)) {
+    const admin = await resolveAdmin(req);
+    if (!admin) {
+      res.status(401).json({ error: 'Token invalide ou expiré' });
+      return;
+    }
+    if (!ALLOWED_ROLES.includes(admin.role)) {
       res.status(403).json({ error: 'Accès non autorisé' });
       return;
     }
-    req.admin = payload;
+    req.admin = admin;
     next();
   } catch {
-    res.status(401).json({ error: 'Token invalide ou expiré' });
+    res.status(500).json({ error: 'Erreur serveur' });
   }
 }

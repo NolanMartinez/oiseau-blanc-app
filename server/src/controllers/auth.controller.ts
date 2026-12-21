@@ -30,8 +30,10 @@ export async function login(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  // `type: 'admin'` distingue ce token des tokens abonnés (`type: 'subscriber'`),
+  // signés avec le même secret. Le middleware requireAuth exige ce type.
   const token = jwt.sign(
-    { id: admin.id, email: admin.email, role: admin.role },
+    { id: admin.id, email: admin.email, role: admin.role, type: 'admin' },
     process.env.JWT_SECRET!,
     { expiresIn: '8h' }
   );
