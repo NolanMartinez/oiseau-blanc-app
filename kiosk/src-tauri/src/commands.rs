@@ -50,7 +50,7 @@ pub async fn door_state(dev: State<'_, DeviceState>, board: String) -> Result<Do
 #[tauri::command]
 pub async fn read_temperature(dev: State<'_, DeviceState>, board: String) -> Result<f32, String> {
     let dev = dev.0.clone();
-    Ok(dev.read_temperature(board).await)
+    dev.read_temperature(board).await
 }
 
 #[tauri::command]

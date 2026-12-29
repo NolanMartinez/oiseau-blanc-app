@@ -61,8 +61,12 @@ export function SystemStatusScreen() {
     let active = true;
 
     async function sample() {
-      const tp = await hardware.readTemperature("A");
-      if (typeof tp === "number") samplesRef.current.push(tp);
+      try {
+        const tp = await hardware.readTemperature("A");
+        if (typeof tp === "number" && Number.isFinite(tp)) samplesRef.current.push(tp);
+      } catch {
+        /* sonde indisponible (mode Réel + sonde HS) : on n'échantillonne rien */
+      }
       const net = await pingBackend(setting(SETTING_KEYS.backendUrl));
       if (active) setOnline(net);
     }
@@ -77,10 +81,14 @@ export function SystemStatusScreen() {
 
     // Lecture initiale immédiate (sinon l'écran resterait vide jusqu'à la 1re moyenne).
     (async () => {
-      const tp = await hardware.readTemperature("A");
-      if (typeof tp === "number") {
-        samplesRef.current.push(tp);
-        if (active) setTemp(tp);
+      try {
+        const tp = await hardware.readTemperature("A");
+        if (typeof tp === "number" && Number.isFinite(tp)) {
+          samplesRef.current.push(tp);
+          if (active) setTemp(tp);
+        }
+      } catch {
+        /* sonde indisponible : l'affichage reste « — » */
       }
       if (active) setOnline(await pingBackend(setting(SETTING_KEYS.backendUrl)));
     })();

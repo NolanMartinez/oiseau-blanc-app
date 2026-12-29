@@ -252,21 +252,21 @@ impl Device {
         self.mock.door_state(board).await
     }
 
-    // Température : sonde NTC réelle en mode Real, sinon simulée.
-    pub async fn read_temperature(&self, board: String) -> f32 {
+    // Température : sonde NTC réelle en mode Real. En cas d'échec de lecture, on
+    // NE retombe PAS sur une valeur simulée — traçabilité HACCP : jamais de faux
+    // relevé. On renvoie une erreur ; le frontend l'affiche et n'historise rien.
+    pub async fn read_temperature(&self, board: String) -> Result<f32, String> {
         let (mode, cfg) = self.snapshot();
         if mode == Mode::Real {
-            if let Ok(link) = Self::link_for(&cfg, &board) {
-                let r = tauri::async_runtime::spawn_blocking(move || {
-                    midalite::read_temperature(&link.com_port, link.baud)
-                })
-                .await;
-                if let Ok(Ok(t)) = r {
-                    return t;
-                }
-            }
+            let link = Self::link_for(&cfg, &board)?;
+            return tauri::async_runtime::spawn_blocking(move || {
+                midalite::read_temperature(&link.com_port, link.baud)
+            })
+            .await
+            .map_err(|e| e.to_string())?;
         }
-        self.mock.read_temperature(board).await
+        // Mode Sim : valeur simulée (le serveur ne l'historise jamais).
+        Ok(self.mock.read_temperature(board).await)
     }
     // Paiement : carte MDB réelle en mode Real (si un port paiement est configuré),
     // sinon simulé.

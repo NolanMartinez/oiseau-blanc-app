@@ -242,6 +242,19 @@ model Fridge {
   @@map("frigos")
 }
 
+// Relevés de température par frigo — traçabilité chaîne du froid (HACCP).
+// IMPORTANT : on n'enregistre QUE des relevés réels (la borne ne remonte la
+// température qu'en mode matériel « Réel » ; aucune valeur simulée ici).
+model TemperatureReading {
+  id          String   @id @default(uuid())
+  frigoId     String   @map("frigo_id")
+  temperature Float // °C
+  recordedAt  DateTime @default(now()) @map("recorded_at")
+
+  @@index([frigoId, recordedAt])
+  @@map("releves_temperature")
+}
+
 model Sale {
   id        String   @id @default(uuid())
   frigoId   String   @map("frigo_id")

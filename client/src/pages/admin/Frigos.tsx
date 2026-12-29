@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Refrigerator, Wifi, WifiOff, ChevronDown, ChevronUp, Plus, Pencil, Trash2, DoorOpen, Lock, CreditCard, Eye, EyeOff } from 'lucide-react';
+import { Refrigerator, Wifi, WifiOff, ChevronDown, ChevronUp, Plus, Pencil, Trash2, DoorOpen, Lock, CreditCard, Eye, EyeOff, Thermometer, Download } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { StockModal } from '../../components/admin/StockModal';
 import api from '../../services/api';
@@ -241,6 +241,113 @@ function LockerList({ fridge, onChanged }: { fridge: Fridge; onChanged?: () => v
         })}
       </div>
       {msg && <p className="text-xs text-gray-500 mt-2">{msg}</p>}
+    </div>
+  );
+}
+
+// Traçabilité température (HACCP) : stats récentes + export CSV par frigo.
+// Les relevés n'arrivent que si la borne est en mode matériel « Réel » (jamais
+// de valeur simulée historisée).
+interface TempStats {
+  count: number;
+  min: number | null;
+  max: number | null;
+  avg: number | null;
+  last: { temperature: number; recordedAt: string } | null;
+}
+
+function TemperatureSection({ fridge }: { fridge: Fridge }) {
+  const [stats, setStats] = useState<TempStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    api
+      .get(`/admin/frigos/${fridge.id}/temperatures`)
+      .then((r) => { if (active) setStats(r.data.stats); })
+      .catch(() => { if (active) setStats(null); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [fridge.id]);
+
+  async function exportCsv() {
+    setBusy(true);
+    setMsg('');
+    try {
+      const params = new URLSearchParams();
+      if (from) params.set('from', new Date(from).toISOString());
+      if (to) params.set('to', new Date(`${to}T23:59:59`).toISOString());
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await api.get(`/admin/frigos/${fridge.id}/temperatures.csv${qs}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data as Blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `temperatures_${fridge.name.replace(/[^\w-]+/g, '_')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setMsg("Échec de l'export.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="p-4 border-t border-gray-100 bg-gray-50/50">
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-gray-500">
+        <Thermometer size={13} /> Température — traçabilité (HACCP)
+      </p>
+
+      {loading ? (
+        <p className="text-xs text-gray-400">Chargement…</p>
+      ) : !stats || stats.count === 0 ? (
+        <p className="text-xs text-gray-400">
+          Aucun relevé enregistré pour l'instant. Les relevés n'apparaissent que si la borne est en
+          <span className="font-medium"> mode « Réel »</span> avec la sonde branchée.
+        </p>
+      ) : (
+        <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+          <span className="text-gray-600">{stats.count} relevé{stats.count > 1 ? 's' : ''}</span>
+          {stats.last && (
+            <span className="text-gray-600">
+              Dernier : <span className="font-semibold text-gray-800">{stats.last.temperature.toFixed(1)} °C</span>
+              <span className="ml-1 text-xs text-gray-400">
+                ({new Date(stats.last.recordedAt).toLocaleString('fr-FR')})
+              </span>
+            </span>
+          )}
+          {stats.min != null && stats.max != null && (
+            <span className="text-gray-500">min {stats.min.toFixed(1)} · max {stats.max.toFixed(1)} · moy {stats.avg?.toFixed(1)} °C</span>
+          )}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs text-gray-500">
+          Du
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="ml-1 rounded-lg border border-gray-300 px-2 py-1 text-sm" />
+        </label>
+        <label className="text-xs text-gray-500">
+          Au
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="ml-1 rounded-lg border border-gray-300 px-2 py-1 text-sm" />
+        </label>
+        <button
+          onClick={exportCsv}
+          disabled={busy || (stats?.count ?? 0) === 0}
+          className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-40"
+        >
+          <Download size={15} /> Exporter CSV
+        </button>
+        {msg && <span className="text-xs text-red-600">{msg}</span>}
+      </div>
+      <p className="mt-1 text-[11px] text-gray-400">Période vide = tout l'historique. Fichier ouvrable dans Excel (séparateur « ; »).</p>
     </div>
   );
 }
@@ -562,6 +669,7 @@ function FridgeCard({
             </div>
           )}
           <LockerList fridge={fridge} onChanged={onChanged} />
+          <TemperatureSection fridge={fridge} />
           <RemoteLockerControl fridgeId={fridge.id} onChanged={onChanged} />
         </div>
       )}

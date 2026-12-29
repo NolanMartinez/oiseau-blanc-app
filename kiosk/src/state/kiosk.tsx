@@ -286,7 +286,20 @@ export function KioskProvider({ children }: { children: ReactNode }) {
       if (!backendUrl || !frigoId) return;
       try {
         const st = await hardware.tpeStatus();
-        if (!cancelled) await pushStatus(backendUrl, frigoId, { tpeOk: st.ok, tpeDetail: st.detail });
+        // Température : UNIQUEMENT en mode matériel « Réel » (la sonde réelle est
+        // déjà lissée par médiane côté Rust). En simulateur on ne remonte rien,
+        // et si la sonde échoue en mode Réel readTemperature rejette → on
+        // n'envoie pas de température. Objectif : jamais de faux relevé HACCP.
+        let temperature: number | undefined;
+        if ((settingsRef.current[SETTING_KEYS.hwMode] ?? "sim") === "real") {
+          try {
+            const t = await hardware.readTemperature("A");
+            if (typeof t === "number" && Number.isFinite(t)) temperature = Math.round(t * 10) / 10;
+          } catch {
+            /* sonde indisponible → aucun relevé remonté */
+          }
+        }
+        if (!cancelled) await pushStatus(backendUrl, frigoId, { tpeOk: st.ok, tpeDetail: st.detail, temperature });
       } catch {
         /* best-effort */
       }

@@ -9,12 +9,17 @@ import {
   queueFridgeCommand,
   emptyFridgeStock,
   emptyFridgeLocker,
+  getTemperatureHistory,
+  exportTemperaturesCsv,
 } from '../controllers/frigo.controller';
 
 const router = Router();
 router.use(requireAuth);
 
 router.get('/', listFridges);
+// Traçabilité température (HACCP) — AVANT /:id pour que les sous-chemins priment.
+router.get('/:id/temperatures.csv', exportTemperaturesCsv);
+router.get('/:id/temperatures', getTemperatureHistory);
 router.get('/:id', getFridge);
 // CRUD frigo (ajout / modification / suppression).
 router.post('/', createFridge);

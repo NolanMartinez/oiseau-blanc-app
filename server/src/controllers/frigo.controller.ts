@@ -7,6 +7,7 @@ import { setLockers, getLockers, removeLocker } from '../services/fridgeLockers'
 import { enqueueCommand, drainCommands } from '../services/remoteCommands';
 import { scheduleNewDishNotification, flushNewDishNotifications } from '../services/newDishNotifier';
 import { creditPurchaseByCode } from '../services/loyalty.service';
+import { recordTemperature, listReadings, readingStats } from '../services/temperatureHistory';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -493,8 +494,65 @@ export async function recordFridgeStatus(req: Request, res: Response): Promise<v
   }
   const { tpeOk, tpeDetail, temperature } = parsed.data;
   markTpe(meta.id, tpeOk, tpeDetail ?? null);
-  if (typeof temperature === 'number') markSeen(meta.id, temperature);
+  if (typeof temperature === 'number') {
+    markSeen(meta.id, temperature);
+    // Historisation HACCP (throttlée 10 min, bornée) : la borne ne remonte la
+    // température qu'en mode « Réel », donc seuls des relevés réels arrivent ici.
+    recordTemperature(meta.id, temperature);
+  }
   res.json({ ok: true });
+}
+
+// Parse une date ISO depuis une query ; renvoie undefined si absente/invalide.
+function parseDateParam(v: unknown): Date | undefined {
+  if (typeof v !== 'string' || !v.trim()) return undefined;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+// GET /api/v1/admin/frigos/:id/temperatures — stats + relevés (JSON, pour l'écran admin).
+export async function getTemperatureHistory(req: Request, res: Response): Promise<void> {
+  const meta = await getFridgeMeta(req.params['id'] as string);
+  if (!meta) {
+    res.status(404).json({ error: 'Frigo introuvable' });
+    return;
+  }
+  const from = parseDateParam(req.query['from']);
+  const to = parseDateParam(req.query['to']);
+  const [stats, readings] = await Promise.all([
+    readingStats(meta.id, from, to),
+    listReadings(meta.id, from, to),
+  ]);
+  res.json({ stats, readings });
+}
+
+// GET /api/v1/admin/frigos/:id/temperatures.csv — export CSV (traçabilité HACCP).
+export async function exportTemperaturesCsv(req: Request, res: Response): Promise<void> {
+  const meta = await getFridgeMeta(req.params['id'] as string);
+  if (!meta) {
+    res.status(404).json({ error: 'Frigo introuvable' });
+    return;
+  }
+  const from = parseDateParam(req.query['from']);
+  const to = parseDateParam(req.query['to']);
+  const readings = await listReadings(meta.id, from, to);
+
+  const fmt = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
+
+  // Séparateur « ; » (Excel FR) + virgule décimale française. BOM UTF-8 pour les accents.
+  const header = 'Date et heure (Europe/Paris);Temperature (°C)';
+  const lines = readings.map((r) => `${fmt.format(r.recordedAt)};${r.temperature.toFixed(1).replace('.', ',')}`);
+  const csv = '\uFEFF' + [header, ...lines].join('\r\n') + '\r\n';
+
+  const safeName = (meta.name || 'frigo').replace(/[^\p{L}\p{N}_-]+/gu, '_').slice(0, 40);
+  const stamp = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="temperatures_${safeName}_${stamp}.csv"`);
+  res.send(csv);
 }
 
 // ── Remontée des ventes (borne → serveur) ───────────────────────────────────

@@ -34,6 +34,7 @@ import livreurRoutes from './routes/livreur.routes';
 import accountingRoutes from './routes/accounting.routes';
 import loyaltyAdminRoutes from './routes/loyalty.admin.routes';
 import companyAdminRoutes from './routes/company.admin.routes';
+import mycawanAdminRoutes from './routes/mycawan.admin.routes';
 import { scheduleDailyReport } from './services/dailyReport.service';
 import { scheduleOfflineCheck } from './services/fridgeMonitor';
 import { scheduleDailyAiAnalysis } from './services/aiAnalysis.service';
@@ -112,6 +113,7 @@ app.use('/api/v1/livreur', livreurRoutes);
 app.use('/api/v1/admin/accounting', accountingRoutes);
 app.use('/api/v1/admin/loyalty', loyaltyAdminRoutes);
 app.use('/api/v1/admin/company', companyAdminRoutes);
+app.use('/api/v1/admin/mycawan', mycawanAdminRoutes);
 
 // Mises à jour de l'app borne (auto-updater Tauri) : sert /opt/friggo/updates
 // (latest.json + l'installeur signé). La borne interroge /updates/latest.json.
