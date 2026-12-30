@@ -1,8 +1,23 @@
-# Routage SPA (React) sur Apache / OVH : toute route inconnue -> index.html.
+# ── Sécurité : pas de listing de dossiers ───────────────────────────────────
+Options -Indexes
+
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
-  RewriteCond %{REQUEST_FILENAME} !-f
-  RewriteCond %{REQUEST_FILENAME} !-d
+
+  # Fichiers/dossiers réels (assets, index.html, indisponible.html…) : servis tels quels.
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Appli ABONNÉ désactivée côté web : racine + /app/* + anciennes URLs publiques
+  # → page « utilisez l'application mobile ». (L'app mobile embarque ses fichiers,
+  # elle n'est PAS affectée ; elle parle directement à l'API.)
+  RewriteRule ^$ indisponible.html [L]
+  RewriteRule ^app(/|$) indisponible.html [L]
+  RewriteRule ^(avis|sondages)(/|$) indisponible.html [L]
+
+  # Tout le reste (/admin, /confidentialite, /support, /suppression-compte, etc.)
+  # → index.html pour le routage React (admin + pages légales restent accessibles).
   RewriteRule ^ index.html [L]
 </IfModule>

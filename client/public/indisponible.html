@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Friggo — Application mobile</title>
+  <style>
+    :root { --blue:#70C8F2; --green:#319966; --ink:#1f2937; --muted:#6b7280; }
+    * { box-sizing: border-box; }
+    html,body { margin:0; height:100%; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background:#f7fafc; color:var(--ink);
+      display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+    .card {
+      max-width:420px; width:100%; background:#fff; border-radius:20px;
+      box-shadow:0 10px 40px rgba(0,0,0,.08); padding:40px 28px; text-align:center;
+    }
+    .logo { font-size:34px; font-weight:900; letter-spacing:-.02em; margin-bottom:6px; }
+    .logo .b { color:var(--blue); } .logo .g { color:var(--green); }
+    .tag { color:var(--muted); font-size:14px; margin:0 0 24px; }
+    h1 { font-size:20px; margin:0 0 10px; }
+    p { color:var(--muted); line-height:1.5; margin:0 0 20px; }
+    .legal { margin-top:22px; font-size:13px; }
+    .legal a { color:var(--green); text-decoration:none; }
+    .legal a:hover { text-decoration:underline; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo"><span class="b">Frig</span><span class="g">go</span></div>
+    <p class="tag">C'est bien fait, pour vous</p>
+    <h1>Disponible sur l'application mobile</h1>
+    <p>L'accès par le web n'est pas disponible. Téléchargez l'application Friggo sur votre téléphone pour consulter les plats, laisser un avis et gérer vos préférences.</p>
+    <div class="legal">
+      <a href="/confidentialite">Confidentialité</a> &nbsp;·&nbsp;
+      <a href="/support">Support</a>
+    </div>
+  </div>
+</body>
+</html>

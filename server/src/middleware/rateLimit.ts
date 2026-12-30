@@ -61,10 +61,16 @@ function contactKey(raw: unknown): string {
 
 // ── Limiteurs prêts à l'emploi ──────────────────────────────────────────────
 
-// Connexions (admin + user) : par IP. Laisse de la marge pour les fautes de frappe.
+// Connexions (admin + user) : clé = IP + email. Raison : plusieurs utilisateurs
+// derrière une MÊME IP publique (NAT d'entreprise) ne doivent PAS se partager le
+// quota (sinon ils se bloquent mutuellement). On limite donc « cette IP essayant
+// CE compte » → protège du brute-force d'un compte sans pénaliser les collègues,
+// et empêche un attaquant de bloquer le compte d'une victime (IP différente =
+// bucket différent).
 export const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
+  key: (req) => `login:${req.ip ?? 'unknown'}:${contactKey(req.body?.email)}`,
   message: 'Trop de tentatives de connexion. Réessayez dans 15 minutes.',
 });
 
